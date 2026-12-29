@@ -167,6 +167,7 @@ export function createWeapons(gltf) {
   scene,camera,ammo,reserve,muzzle,parts,select,reload,fire,update,
   canCollectAmmo(){return GUNS.some((g,i)=>reserve[i]<initialReserve[i]*2);},
   addAmmo(){GUNS.forEach((g,i)=>{reserve[i]=Math.min(initialReserve[i]*2,reserve[i]+Math.ceil(initialReserve[i]*.6));});},
+  get reloadProgress(){return state==='reload'?Math.max(0,Math.min(1,1-timer/GUNS[index].reload)):1;},
   get index(){return index;},get gun(){return GUNS[index];},get state(){return state;},get aim(){return aim;},get move(){return currentMove;},
   canFire(){return (state==='idle'||state==='fire')&&cooldown<=0;},
   reset(){GUNS.forEach((g,i)=>{ammo[i]=g.mag;reserve[i]=initialReserve[i];});cooldown=0;select(0,true);}

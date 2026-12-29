@@ -5,6 +5,7 @@ import { createWalk } from './walk.js';
 import { createWeapons,GUNS } from './weapons.js';
 import { createSlinkys } from './slinkys.js';
 import { createFullscreen } from './fullscreen.js';
+import { createAudio } from './audio.js';
 import { createZombies } from './zombies.js';
 import { createEnemies } from './enemies.js';
 import { createPlayer,syncPlayerCamera,movePlayer } from './player.js';
@@ -25,43 +26,66 @@ const keys=new Set();
 const input={fire:false,aim:false,tap:false,mx:0,my:0,jump:false};
 document.body.classList.toggle('touch',isTouch);
 
-// Small synthesised sound bank: no extra downloads.
-let audio=null,noise=null,muted=false;
-function unlockAudio(){
- if(!audio){
-  const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
-  audio=new AC();noise=audio.createBuffer(1,audio.sampleRate,audio.sampleRate);
-  const d=noise.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+// Recorded sound effects.
+const sfx=createAudio();
+let muted=false,reloadAudio=null,pumpAudio=null,stepDistance=0,enemySoundClock=1;
+const reloadCues={
+ Pistol:[[.12,'reloadA1'],[.62,'reloadA2'],[.80,'reloadA3']],
+ Smg:[[.25,'reloadB1'],[.59,'reloadB2'],[.79,'reloadB3']],
+ Rifle:[[.20,'reloadB1'],[.65,'reloadB2'],[.82,'reloadB3']],
+ Shotgun:[[.27,'reloadA1'],[.44,'reloadA2'],[.61,'reloadA1'],[.84,'pump']]
+};
+function unlockAudio(){sfx.unlock();}
+function sound(name,enemy=null){
+ if(name==='reload'){
+  sfx.stopWhere(v=>v.group==='reload'||v.group==='pump');
+  pumpAudio=null;
+  reloadAudio={weapon:weapons.index,name:weapons.gun.name,next:0};
+  return;
  }
- if(audio.state==='suspended')audio.resume().catch(()=>{});
+ if(name==='swipe'&&enemy){
+  return sfx.play(enemy.type==='zombie'?'zombieAttack':'slinky',enemy,{group:'enemyAttack'});
+ }
+ const v=sfx.play(name,enemy);
+ if(name==='Shotgun'&&weapons.ammo[weapons.index]>0)pumpAudio={time:game.time+.32,weapon:weapons.index};
+ return v;
 }
-function tone(f0,f1,dur,vol=.12,type='sine',delay=0){
- if(!audio||muted)return;
- const t=audio.currentTime+delay,o=audio.createOscillator(),g=audio.createGain();
- o.type=type;o.frequency.setValueAtTime(f0,t);o.frequency.exponentialRampToValueAtTime(f1,t+dur);
- g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(vol,t+.005);g.gain.exponentialRampToValueAtTime(.0001,t+dur);
- o.connect(g).connect(audio.destination);o.start(t);o.stop(t+dur+.02);
-}
-function hiss(dur,vol,freq=1200,delay=0){
- if(!audio||muted)return;
- const t=audio.currentTime+delay,s=audio.createBufferSource(),f=audio.createBiquadFilter(),g=audio.createGain();
- s.buffer=noise;f.type='lowpass';f.frequency.setValueAtTime(freq,t);f.frequency.exponentialRampToValueAtTime(180,t+dur);
- g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.0001,t+dur);
- s.connect(f).connect(g).connect(audio.destination);s.start(t,Math.random()*.2);s.stop(t+dur+.02);
-}
-function sound(name){
- const variation=.92+Math.random()*.16;
- if(name==='Pistol'){hiss(.16,.32,4200);tone(180*variation,55,.12,.2,'triangle');}
- else if(name==='Smg'){hiss(.1,.17,3500);tone(220*variation,75,.08,.12,'triangle');}
- else if(name==='Rifle'){hiss(.2,.25,4800);tone(145*variation,45,.15,.2,'triangle');}
- else if(name==='Shotgun'){hiss(.42,.48,3200);tone(110,32,.3,.38,'triangle');}
- else if(name==='reload'){tone(700,500,.04,.07,'square');tone(420,800,.05,.07,'square',.22);hiss(.05,.1,2500,.6);}
- else if(name==='pickup'){tone(440,660,.1,.1,'triangle');tone(660,880,.16,.1,'triangle',.1);}
- else if(name==='hit')tone(650,950,.065,.08,'sine');
- else if(name==='poof'){tone(380,90,.3,.12,'triangle');hiss(.32,.2,1800,.12);}
- else if(name==='hurt'){tone(160,65,.2,.2,'sawtooth');hiss(.12,.15,900);}
- else if(name==='wave'){tone(220,220,.12,.08,'square');tone(330,330,.12,.08,'square',.13);tone(440,440,.22,.08,'square',.26);}
- else if(name==='death')tone(330,55,.7,.15,'triangle');
+function updateAudio(dt,beforeX,beforeZ){
+ setCamera();
+ sfx.update(camera);
+ if(reloadAudio){
+  if(weapons.index!==reloadAudio.weapon){
+   sfx.stopWhere(v=>v.group==='reload');reloadAudio=null;
+  }else{
+   const cues=reloadCues[reloadAudio.name];
+   const progress=weapons.state==='reload'?weapons.reloadProgress:1;
+   while(reloadAudio.next<cues.length&&progress>=cues[reloadAudio.next][0]){
+    const cue=cues[reloadAudio.next++];
+    sfx.play(cue[1],null,{gain:.8,group:'reload'});
+   }
+   if(reloadAudio.next>=cues.length||weapons.state!=='reload')reloadAudio=null;
+  }
+ }
+ if(pumpAudio){
+  if(weapons.index!==pumpAudio.weapon||weapons.state==='reload')pumpAudio=null;
+  else if(game.time>=pumpAudio.time){sfx.play('pump',null,{group:'pump'});pumpAudio=null;}
+ }
+ const moved=Math.hypot(player.x-beforeX,player.z-beforeZ);
+ if(player.y<=walk.ground(player.x,player.z)+.08){
+  stepDistance+=moved;
+  const sprint=moved/Math.max(dt,.001)>5.5;
+  if(stepDistance>=(sprint?2.25:1.75)){stepDistance=0;sfx.play('step');}
+ }
+ enemySoundClock-=dt;
+ if(enemySoundClock<=0){
+  enemySoundClock=1.1+Math.random()*1.8;
+  const near=enemies.filter(e=>e.dead<=0&&Math.hypot(e.x-player.x,e.z-player.z)<32);
+  if(near.length){
+   near.sort((a,b)=>Math.hypot(a.x-player.x,a.z-player.z)-Math.hypot(b.x-player.x,b.z-player.z));
+   const e=near[Math.floor(Math.random()*Math.min(4,near.length))];
+   sfx.play(e.type==='zombie'?'zombieGroan':'slinky',e,{group:'ambientEnemy'});
+  }
+ }
 }
 
 // Effects are batched.
@@ -115,7 +139,7 @@ function updateEffects(dt){
 
 function setCamera(){syncPlayerCamera(player,camera,recoil);}
 const enemySystem=createEnemies({enemies,player,game,walk,mansion,camera,setCamera,
- sound:n=>sound(n),die:()=>die(),burst:(...a)=>burst(...a),
+ sound:(n,e)=>sound(n,e),die:()=>die(),burst:(...a)=>burst(...a),
  hasZombies:()=>!!zombies,onHurt:()=>{damageFlash=1;}});
 const spawn=enemySystem.spawn,enemyHit=enemySystem.enemyHit,updateEnemies=enemySystem.update;
 function clearInput(){
@@ -151,6 +175,7 @@ function start(fresh=false){
  if(fresh||game.mode==='ready'||game.mode==='dead'){
   Object.assign(player,{x:0,y:0,z:-87,vy:0,yaw:Math.PI*.25,pitch:0,health:100});
   Object.assign(game,{wave:0,score:0,kills:0,remaining:0,spawnTimer:0,breakTimer:1.1,time:0,stop:0,shots:0,hits:0});
+  sfx.clear();reloadAudio=null;pumpAudio=null;stepDistance=0;enemySoundClock=.8;
   enemySystem.reset();particles.length=0;tracers.length=0;weapons.reset();if(props)props.reset();damageFlash=0;hitMarker=0;recoil=0;
   walk.update(player.x,player.z);banner('GET READY',1.1);
  }
@@ -158,12 +183,12 @@ function start(fresh=false){
 }
 function pause(){
  if(game.mode!=='playing')return;
- game.mode='paused';clearInput();overlay('paused');
+ game.mode='paused';sfx.pause();clearInput();overlay('paused');
  if(document.pointerLockElement)document.exitPointerLock();
 }
 function die(){
  if(game.mode!=='playing')return;
- player.health=0;game.mode='dead';clearInput();sound('death');overlay('dead');
+ player.health=0;game.mode='dead';clearInput();reloadAudio=null;pumpAudio=null;sfx.stopWhere(v=>['reload','pump'].includes(v.group));sound('death');overlay('dead');
  if(document.pointerLockElement)document.exitPointerLock();
 }
 function banner(text,time=1.8){$('banner').textContent=text;bannerTime=time;$('banner').hidden=false;}
@@ -185,13 +210,13 @@ let lastShot=null;
 function shoot(){
  const g=weapons.gun;
  if(!weapons.canFire())return;
- if(weapons.ammo[weapons.index]<=0){reload();return;}
+ if(weapons.ammo[weapons.index]<=0){if(sfx.throttle('dry',.3))sound('dry');reload();return;}
  if(!weapons.fire(input.aim))return;
  setCamera();weapons.update(0,{wantAim:input.aim,time:game.time});
  const origin=camera.position.clone(),base=new THREE.Vector3();
  camera.getWorldDirection(base);
  const startPoint=sightPoint();
- let hitAny=false,killed=false;
+ let hitAny=false,killed=false,hitSoundTarget=null;
  game.shots++;
  const right=new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld,0);
  const up=new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld,1);
@@ -210,24 +235,32 @@ function shoot(){
   for(const e of enemies){const t=enemyHit(origin,d,e);if(t<best){best=t;target=e;}}
   const end=origin.clone().addScaledVector(d,best);
   if(target){
-   hitAny=true;target.hp-=g.damage;target.hit=1;if(target.type==='zombie'&&!(target.hitReact>0))target.hitReact=.4;
+   hitAny=true;hitSoundTarget=target;target.hp-=g.damage;target.hit=1;if(target.type==='zombie'&&!(target.hitReact>0))target.hitReact=.4;
    walk.move(target,d.x*(g.pellets>1?.05:.12),d.z*(g.pellets>1?.05:.12),.3);
    boundary.constrainWalker(target,.3,0);
    burst(end,2,0xf4e9c8,.18);
-   if(target.hp<=0){target.dead=.001;killed=true;game.kills++;game.score+=target.type==='zombie'?150:100;sound('poof');}
+   if(target.hp<=0){target.dead=.001;killed=true;game.kills++;game.score+=target.type==='zombie'?150:100;sfx.play(target.type==='zombie'?'zombieDeath':'slinky',target,{group:target.type==='zombie'?'zombieDeath':'slinky'});}
   }else if(best<140)burst(end,g.pellets>1?1:3,0xd9cbb2,.16);
   if(tracers.length>=TMAX)tracers.shift();
   tracers.push({a:startPoint.clone(),b:end,life:.065});
   if(i===0)lastShot={origin:origin.toArray(),direction:d.toArray(),end:end.toArray(),distance:best,hit:!!target};
  }
  sound(g.name);recoil=Math.min(.07,recoil+g.kick*.3);
- if(hitAny){game.hits++;hitMarker=.14;lastHitKill=killed;if(!killed)sound('hit');if(killed)game.stop=.045;}
+ if(hitAny){game.hits++;hitMarker=.14;lastHitKill=killed;if(!killed&&sfx.throttle('hit',.055)){
+   const hitTarget=hitSoundTarget;
+   if(hitTarget){sfx.play('hit',hitTarget);if(hitTarget.type==='zombie')sfx.play('zombieHit',hitTarget);else if(sfx.throttle('slinkyHit',.25))sfx.play('slinky',hitTarget,{gain:.65});}
+  }if(killed)game.stop=.045;}
  if(weapons.ammo[weapons.index]<=0)reload();
 }
 function reload(){if(weapons&&weapons.reload())sound('reload');}
 function swap(i){
  if(!weapons||game.mode!=='playing')return;
+ const previous=weapons.index;
  weapons.select(i===undefined?weapons.index+1:i);
+ if(previous!==weapons.index){
+  sfx.stopWhere(v=>v.group==='reload'||v.group==='pump');
+  reloadAudio=null;pumpAudio=null;sound('swap');
+ }
 }
 
 // Keyboard and mouse.
@@ -342,6 +375,8 @@ $('play').addEventListener('click',()=>start());
 $('pause').addEventListener('click',pause);
 $('sound').addEventListener('click',()=>{
  muted=!muted;$('sound').textContent=muted?'Sound off':'Sound on';$('sound').setAttribute('aria-pressed',String(!muted));
+ sfx.setMuted(muted);
+ if(!muted){unlockAudio();if(game.mode!=='playing')sfx.pause();}
 });
 document.addEventListener('touchmove',e=>e.preventDefault(),{passive:false});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();});
@@ -394,6 +429,7 @@ function update(dt){
  }
  const sprintView=(keys.has('ShiftLeft')||keys.has('ShiftRight')||Math.hypot(input.mx,input.my)>.97);
  weapons.update(dt,{wantAim:input.aim,moving:len>.1,sprint:sprintView&&!input.aim&&((keys.has('KeyW')||keys.has('ArrowUp')||input.my>0)),time:game.time});
+ updateAudio(dt,beforeX,beforeZ);
 }
 
 const cache={};
@@ -483,7 +519,8 @@ Promise.all([assetLoader.loadAsync('./assets/game.glb'),extras]).then(([gltf,[zo
  }
  game.mode='ready';$('loading').hidden=true;overlay('ready');
  weapons.update(0);render(0);
- window.slinkyGame={game,player,enemies,weapons,walk,start,pause,update,render,spawn,shoot,die,swap,reload,input,keys,
+ sfx.preload();
+ window.slinkyGame={game,player,sfx,enemies,weapons,walk,start,pause,update,render,spawn,shoot,die,swap,reload,input,keys,
   scene,camera,renderer,colliders,zombies,props,get renders(){return renders;},
   step(dt=1/60,n=1,draw=true){for(let i=0;i<n;i++){update(dt);}if(draw)render(dt);else{/* keep effects current */}hud();},
   get lastShot(){return lastShot;}};

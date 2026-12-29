@@ -1,6 +1,6 @@
 # North End Slinkys
 
-Prototype v0.1.1. A simple arcade first-person shooter.
+Prototype v0.1.2. A simple arcade first-person shooter.
 
 - WASD: move
 - Mouse: look

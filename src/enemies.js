@@ -118,7 +118,7 @@ function updateEnemies(dt){
     if(player.health<=0){die();break;}
    }
    if(e.attackAnim>=1)e.attackAnim=0;
-  }else if(d<1.4&&e.attack<=0){e.attackAnim=.001;e.attack=1.15;sound('swipe');}
+  }else if(d<1.4&&e.attack<=0){e.attackAnim=.001;e.attack=1.15;sound('swipe',e);}
  }
 
 }
