@@ -7,7 +7,7 @@
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-title" content="Slinkys">
-<meta name="game-version" content="0.1.0">
+<meta name="game-version" content="0.1.1">
 <meta name="theme-color" content="#38215c">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -25,6 +25,7 @@
  <div id="wavebox"><span>WAVE</span><b id="wave">1</b><small><span id="left">0</span> left</small></div>
  <div id="scorebox"><small>SCORE</small><b id="score">0</b></div>
  <button id="pause" aria-label="Pause" type="button">II</button>
+ <button id="fs-hud" class="fs-button" data-fullscreen type="button" aria-pressed="false">Full screen</button>
  <div id="crosshair"><i></i></div>
  <div id="hitmarker" hidden>×</div>
  <div id="banner" hidden></div>
@@ -45,12 +46,15 @@
   <h1><span id="title-a">NORTH END</span><span id="title-b">SLINKYS</span></h1>
   <p id="message"></p>
   <button id="play" type="button">Play</button>
-  <div id="controls-desktop" class="controls"><b>WASD</b> move &nbsp; <b>Mouse</b> look<br><b>Click</b> fire &nbsp; <b>Right-click</b> aim &nbsp; <b>R</b> reload<br><b>1–4 / Q</b> change gun &nbsp; <b>Shift</b> sprint &nbsp; <b>Space</b> jump<br><b>Esc</b> pause</div>
+  <button id="fs-menu" class="fs-button" data-fullscreen type="button" aria-pressed="false">Full screen</button>
+  <p id="fs-hint" hidden>Add to Home Screen for full screen</p>
+  <div id="controls-desktop" class="controls"><b>WASD</b> move &nbsp; <b>Mouse</b> look<br><b>Click</b> fire &nbsp; <b>Right-click</b> aim &nbsp; <b>R</b> reload<br><b>1–4 / Q</b> change gun &nbsp; <b>Shift</b> sprint &nbsp; <b>Space</b> jump<br><b>F</b> full screen &nbsp; <b>Esc</b> pause</div>
   <div id="controls-phone" class="controls" hidden>Left stick to move. Push it all the way to sprint.<br>Drag the right side to look.</div>
  </div>
 </div>
 <button id="sound" type="button" aria-pressed="true">Sound on</button>
-<div id="footer"><span>v0.1.0 prototype</span> · <a href="./CREDITS.md" target="_blank" rel="noopener">Credits</a></div>
+<div id="footer"><span>v0.1.1 prototype</span> · <a href="./CREDITS.md" target="_blank" rel="noopener">Credits</a></div>
+<div id="fs-note" role="status" aria-live="polite" hidden></div>
 <div id="loading">Loading North End…</div>
 <script type="module" src="./src/main.js"></script>
 <script>

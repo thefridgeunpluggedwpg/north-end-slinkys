@@ -4,6 +4,7 @@ import { canvas,renderer,scene,camera,sun,colliders,low,polish,isTouch,params,LA
 import { createWalk } from './walk.js';
 import { createWeapons,GUNS } from './weapons.js';
 import { createSlinkys } from './slinkys.js';
+import { createFullscreen } from './fullscreen.js';
 import { createZombies } from './zombies.js';
 import { createEnemies } from './enemies.js';
 import { createPlayer,syncPlayerCamera,movePlayer } from './player.js';
@@ -123,6 +124,7 @@ function clearInput(){
  if($('stick-cap'))$('stick-cap').style.transform='';
  document.querySelectorAll('.held').forEach(e=>e.classList.remove('held'));
 }
+let fullscreen=null;
 function lock(){
  if(isTouch||params.get('test')==='1')return;
  try{
@@ -141,6 +143,7 @@ function overlay(mode){
  }[mode];
  $('title-a').textContent=text[0];$('title-b').textContent=text[1];$('message').textContent=text[2];$('play').textContent=text[3];
  $('controls-desktop').hidden=isTouch;$('controls-phone').hidden=!isTouch;
+ fullscreen?.sync();
 }
 function start(fresh=false){
  if(!weapons)return;
@@ -229,6 +232,11 @@ function swap(i){
 
 // Keyboard and mouse.
 addEventListener('keydown',e=>{
+ if(e.code==='KeyF'&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
+  e.preventDefault();
+  if(!e.repeat)fullscreen.toggle();
+  return;
+ }
  if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault();
  if(e.code==='Escape'||e.code==='KeyP'){
   if(!e.repeat){if(game.mode==='playing')pause();else if(game.mode==='paused')start();}
@@ -268,7 +276,19 @@ addEventListener('mouseup',e=>{
 canvas.addEventListener('contextmenu',e=>e.preventDefault());
 addEventListener('wheel',e=>{if(game.mode==='playing'&&Math.abs(e.deltaY)>0)swap(weapons.index+(e.deltaY>0?1:-1));},{passive:true});
 document.addEventListener('pointerlockchange',()=>{
- if(!document.pointerLockElement&&!isTouch&&game.mode==='playing'&&params.get('test')!=='1')pause();
+ if(document.pointerLockElement&&!isTouch&&game.mode!=='playing'){document.exitPointerLock();return;}
+ if(!document.pointerLockElement&&!isTouch&&game.mode==='playing'&&params.get('test')!=='1'){
+  if(fullscreen?.intentional()){
+   dragging=false;
+   setTimeout(()=>{
+    fullscreen.reconcile();
+    if(game.mode==='playing'&&!document.pointerLockElement){
+     lock();
+     setTimeout(()=>{if(game.mode==='playing'&&!document.pointerLockElement)pause();},400);
+    }
+   },150);
+  }else pause();
+ }
 });
 addEventListener('blur',()=>{clearInput();if(!isTouch&&game.mode==='playing')pause();});
 function look(dx,dy,s){
@@ -418,6 +438,17 @@ function render(dt=0){
  renders={calls:renderer.info.render.calls,triangles:renderer.info.render.triangles};
  hud();
 }
+fullscreen=createFullscreen({
+ isTouch,getMode:()=>game.mode,
+ resize:()=>{
+  renderer.setSize(innerWidth,innerHeight);
+  camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
+  if(weapons)weapons.update(0,{wantAim:input.aim,time:game.time});
+ },
+ onTogglePlaying(){input.fire=false;input.tap=false;dragging=false;if(!document.pointerLockElement)lock();},
+ onPlayingChange(){if(!document.pointerLockElement)lock();},
+ onEscape(){dragging=false;pause();}
+});
 function resize(){
  renderer.setSize(innerWidth,innerHeight);
  if(weapons)weapons.update(0,{wantAim:input.aim,time:game.time});
