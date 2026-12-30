@@ -146,7 +146,8 @@ function clearInput(){
  keys.clear();input.fire=false;input.aim=false;input.tap=false;input.mx=0;input.my=0;input.jump=false;
  stickId=null;lookIds.clear();fireIds.clear();
  if($('stick-cap'))$('stick-cap').style.transform='';
- document.querySelectorAll('.held').forEach(e=>e.classList.remove('held'));
+ document.querySelectorAll('.held,.pressed').forEach(e=>e.classList.remove('held','pressed'));
+ if(isTouch){$('stick').classList.remove('active','sprinting');$('aim').setAttribute('aria-pressed','false');for(const p of touchPointers.values())p.clear();touchHud();}
 }
 let fullscreen=null;
 function lock(){
@@ -167,6 +168,7 @@ function overlay(mode){
  }[mode];
  $('title-a').textContent=text[0];$('title-b').textContent=text[1];$('message').textContent=text[2];$('play').textContent=text[3];
  $('controls-desktop').hidden=isTouch;$('controls-phone').hidden=!isTouch;
+ if(isTouch)$('phone-look').hidden=mode!=='paused';
  fullscreen?.sync();
 }
 function start(fresh=false){
@@ -265,6 +267,7 @@ function swap(i){
 
 // Keyboard and mouse.
 addEventListener('keydown',e=>{
+ if(isTouch&&e.target===sensitivityInput&&['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Home','End'].includes(e.code))return;
  if(e.code==='KeyF'&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
   e.preventDefault();
   if(!e.repeat)fullscreen.toggle();
@@ -328,23 +331,87 @@ function look(dx,dy,s){
  player.yaw-=dx*s;player.pitch=clamp(player.pitch-dy*s,-1.45,1.45);
 }
 
+// Phone-only touch feedback and look settings.
+const touchPointers=new Map();
+const sensitivityKey='north-end-slinkys-look-sensitivity';
+let phoneSensitivity=1;
+if(isTouch){
+ try{
+  const saved=Number(localStorage.getItem(sensitivityKey));
+  if(Number.isFinite(saved)&&saved>=40&&saved<=200)phoneSensitivity=saved/100;
+ }catch{}
+}
+const sensitivityInput=$('look-sensitivity');
+function showSensitivity(){
+ const v=Math.round(phoneSensitivity*100);
+ sensitivityInput.value=String(v);
+ $('look-sensitivity-value').textContent=v+'%';
+ sensitivityInput.setAttribute('aria-valuetext',v+'%');
+}
+if(isTouch){
+ showSensitivity();
+ sensitivityInput.addEventListener('input',()=>{
+  phoneSensitivity=clamp(Number(sensitivityInput.value)||100,40,200)/100;
+  showSensitivity();
+  try{localStorage.setItem(sensitivityKey,String(Math.round(phoneSensitivity*100)));}catch{}
+ });
+}
+function haptic(id){
+ if(!isTouch||typeof navigator.vibrate!=='function')return;
+ try{navigator.vibrate(id==='fire'?14:8);}catch{}
+}
+const assistDir=new THREE.Vector3();
+function touchLookScale(){
+ let scale=phoneSensitivity;
+ if(!isTouch||!enemies.length)return scale;
+ // Light friction only while the centre ray is on a visible zombie.
+ setCamera();camera.getWorldDirection(assistDir);
+ let target=null,best=140;
+ for(const e of enemies){const hit=enemyHit(camera.position,assistDir,e);if(hit<best){best=hit;target=e;}}
+ if(target&&target.type==='zombie'&&walk.ray(camera.position,assistDir,best)>=best-.01)scale*=.72;
+ return scale;
+}
+const touchCache={};
+function touchHud(){
+ if(!isTouch||!weapons)return;
+ const aim=String(input.aim);
+ if($('aim').getAttribute('aria-pressed')!==aim)$('aim').setAttribute('aria-pressed',aim);
+ const aimLabel=input.aim?'Aim on':'Aim';
+ if(touchCache.aim!==aimLabel){touchCache.aim=aimLabel;$('aim-label').textContent=aimLabel;}
+ if(touchCache.gun!==weapons.gun.name){
+  touchCache.gun=weapons.gun.name;
+  $('swap-label').textContent=weapons.gun.label;
+  $('swap').setAttribute('aria-label','Swap weapon (current: '+weapons.gun.label+')');
+  document.querySelectorAll('#swap [data-gun]').forEach(el=>el.toggleAttribute('hidden',el.dataset.gun!==weapons.gun.name));
+ }
+ const reloading=weapons.state==='reload';
+ const progress=reloading?Math.round(weapons.reloadProgress*100):-1;
+ if(touchCache.progress!==progress){
+  touchCache.progress=progress;
+  $('reload').classList.toggle('reloading',reloading);
+  $('reload-ring').setAttribute('stroke-dashoffset',String(100-Math.max(0,progress)));
+  $('reload-ring').style.visibility=progress>0?'visible':'hidden';
+ }
+}
+
 // Multi-touch controls.
 let stickId=null,stickX=0,stickY=0;
 const lookIds=new Map(),fireIds=new Set();
 const stick=$('stick');
 stick.addEventListener('pointerdown',e=>{
  e.preventDefault();if(stickId!==null)return;
- stickId=e.pointerId;stick.setPointerCapture(e.pointerId);
+ e.stopPropagation();
+ stickId=e.pointerId;stick.setPointerCapture(e.pointerId);stick.classList.add('active');
  const r=stick.getBoundingClientRect();stickX=r.left+r.width/2;stickY=r.top+r.height/2;moveStick(e);
 });
 function moveStick(e){
  if(e.pointerId!==stickId)return;
  let x=(e.clientX-stickX)/43,y=(e.clientY-stickY)/43;
  const l=Math.hypot(x,y);if(l>1){x/=l;y/=l;}
- input.mx=x;input.my=-y;$('stick-cap').style.transform='translate('+x*36+'px,'+y*36+'px)';
+ input.mx=x;input.my=-y;stick.classList.toggle('sprinting',-y>0&&Math.hypot(x,y)>.97);$('stick-cap').style.transform='translate('+x*36+'px,'+y*36+'px)';
 }
 stick.addEventListener('pointermove',moveStick);
-function endStick(e){if(e.pointerId===stickId){stickId=null;input.mx=0;input.my=0;$('stick-cap').style.transform='';}}
+function endStick(e){if(e.pointerId===stickId){stickId=null;input.mx=0;input.my=0;$('stick-cap').style.transform='';stick.classList.remove('active','sprinting');}}
 for(const t of ['pointerup','pointercancel','lostpointercapture'])stick.addEventListener(t,endStick);
 function beginLook(e){
  if(game.mode!=='playing')return;
@@ -353,13 +420,15 @@ function beginLook(e){
 }
 function moveLook(e){
  const p=lookIds.get(e.pointerId);if(!p)return;
- look(e.clientX-p.x,e.clientY-p.y,.005);p.x=e.clientX;p.y=e.clientY;
+ const dx=e.clientX-p.x,dy=e.clientY-p.y;
+ if(dx||dy)look(dx,dy,.005*touchLookScale());
+ p.x=e.clientX;p.y=e.clientY;
 }
 for(const el of [$('look'),$('fire')]){
  el.addEventListener('pointerdown',e=>{
   if(game.mode!=='playing')return;
-  e.preventDefault();beginLook(e);
-  if(el.id==='fire'){fireIds.add(e.pointerId);input.fire=true;input.tap=true;el.classList.add('held');}
+  e.preventDefault();e.stopPropagation();beginLook(e);
+  if(el.id==='fire'){fireIds.add(e.pointerId);input.fire=true;input.tap=true;el.classList.add('held');haptic('fire');}
  });
  el.addEventListener('pointermove',moveLook);
  const end=e=>{
@@ -368,9 +437,22 @@ for(const el of [$('look'),$('fire')]){
  };
  for(const t of ['pointerup','pointercancel','lostpointercapture'])el.addEventListener(t,end);
 }
-function button(id,fn){$(id).addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();if(game.mode==='playing')fn();});}
-button('aim',()=>{input.aim=!input.aim;$('aim').classList.toggle('held',input.aim);$('aim').setAttribute('aria-pressed',String(input.aim));});
+function button(id,fn){
+ const el=$(id),pointers=new Set();
+ touchPointers.set(id,pointers);
+ el.addEventListener('pointerdown',e=>{
+  e.preventDefault();e.stopPropagation();
+  if(game.mode!=='playing')return;
+  pointers.add(e.pointerId);el.classList.add('pressed');
+  try{el.setPointerCapture(e.pointerId);}catch{}
+  haptic(id);fn();touchHud();
+ });
+ const end=e=>{pointers.delete(e.pointerId);if(!pointers.size)el.classList.remove('pressed');};
+ for(const type of ['pointerup','pointercancel','lostpointercapture'])el.addEventListener(type,end);
+}
+button('aim',()=>{input.aim=!input.aim;$('aim').setAttribute('aria-pressed',String(input.aim));});
 button('reload',reload);button('swap',()=>swap());button('jump',()=>input.jump=true);
+$('touch').addEventListener('contextmenu',e=>e.preventDefault());
 $('play').addEventListener('click',()=>start());
 $('pause').addEventListener('click',pause);
 $('sound').addEventListener('click',()=>{
@@ -378,7 +460,7 @@ $('sound').addEventListener('click',()=>{
  sfx.setMuted(muted);
  if(!muted){unlockAudio();if(game.mode!=='playing')sfx.pause();}
 });
-document.addEventListener('touchmove',e=>e.preventDefault(),{passive:false});
+document.addEventListener('touchmove',e=>{if(isTouch&&!$('phone-look').hidden&&e.target instanceof Element&&e.target.closest('#overlay'))return;e.preventDefault();},{passive:false});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();});
 
 function update(dt){
@@ -436,6 +518,7 @@ const cache={};
 function set(id,v){if(cache[id]!==v){cache[id]=v;$(id).textContent=v;}}
 function hud(){
  if(!weapons)return;
+ touchHud();
  set('health',String(Math.max(0,Math.ceil(player.health))));
  set('ammo',String(weapons.ammo[weapons.index]));
  set('mag','/ '+weapons.reserve[weapons.index]);
