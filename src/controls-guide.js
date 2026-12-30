@@ -106,13 +106,14 @@ export function createControlsGuide({isTouch,getMode,pause,onOpen}){
  root.innerHTML='<section id="cg-panel" role="dialog" aria-modal="true" aria-labelledby="cg-title" tabindex="-1">'+
  '<header class="cg-head"><h2 id="cg-title">Controls</h2>'+
  '<div class="cg-legend"><span><i class="move"></i>Movement</span><span><i class="combat"></i>Combat</span><span><i class="menu"></i>Menus &amp; screen</span></div>'+
- '<div class="cg-head-actions"><button type="button" id="cg-fs">Full screen</button><button type="button" id="cg-close" aria-label="Close controls">Close <span aria-hidden="true">×</span></button></div></header>'+
+ '<div class="cg-head-actions"><button type="button" id="cg-close" aria-label="Close controls">Close <span aria-hidden="true">×</span></button><button type="button" id="cg-fs" class="fs-button" aria-label="Full screen" title="Full screen" aria-pressed="false"><span class="fs-face" aria-hidden="true"><svg class="fs-enter" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H3v5M16 3h5v5M21 16v5h-5M3 16v5h5"/></svg><svg class="fs-exit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h5V3M21 8h-5V3M16 21v-5h5M8 21v-5H3"/></svg></span></button></div></header>'+
  svg+
  '<div class="cg-lower">'+
  '<div class="cg-mouse-area">'+mouse+'<div class="cg-mouse-list"><h3>Mouse</h3><p><b>Left click</b> Fire</p><p><b>Right click</b> Aim</p><p><b>Wheel</b> Swap weapon</p><p><b>Move mouse</b> Look around</p></div></div>'+
  '<div class="cg-arrow-area">'+arrows+'<p>Arrow keys<br>also move</p></div>'+
  '<div class="cg-notes"><p><b>Swap weapon:</b> Q or the mouse wheel cycles guns. Keys 1–4 pick a gun. The ammo counter shows your current weapon.</p><p><b>Sprint:</b> hold either Shift while moving forward. You can’t sprint while aiming.</p><p><b>Pause:</b> Esc or P pauses. Press either again to resume.</p><p><b>* Play again:</b> after losing, press Enter or R.</p><p><b>Sound:</b> use the Sound button on the menu.</p></div>'+
  '</div><footer class="cg-foot" id="cg-status" aria-live="polite"></footer></section>';
+ root.append(root.querySelector('#cg-fs'));
  document.body.append(root);
 
  const panel=$('cg-panel'),status=$('cg-status'),fs=$('cg-fs');
@@ -125,7 +126,7 @@ export function createControlsGuide({isTouch,getMode,pause,onOpen}){
  }
  function syncFs(){
   const on=!!(document.fullscreenElement||document.webkitFullscreenElement);
-  fs.textContent=on?'Exit full screen':'Full screen';
+  fs.title=on?'Exit full screen':'Full screen';fs.setAttribute('aria-label',fs.title);fs.setAttribute('aria-pressed',String(on));
   fs.hidden=$('fs-menu').hidden;
  }
  function setPinned(){

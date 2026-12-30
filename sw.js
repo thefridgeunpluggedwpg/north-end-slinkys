@@ -1,5 +1,5 @@
 // North End Slinkys offline cache. Network-first keeps published updates current; cache serves offline play.
-const VERSION = '0.1.9';
+const VERSION = '0.1.10';
 const CACHE = 'north-end-slinkys-v' + VERSION;
 const ASSETS = [
   "./",

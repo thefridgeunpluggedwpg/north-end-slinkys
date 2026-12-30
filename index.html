@@ -7,7 +7,7 @@
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-title" content="Slinkys">
-<meta name="game-version" content="0.1.9">
+<meta name="game-version" content="0.1.10">
 <meta name="theme-color" content="#38215c">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -40,7 +40,7 @@
  <div id="wavebox"><span>WAVE</span><b id="wave">1</b><small><span id="left">0</span> left</small></div>
  <div id="scorebox"><small>SCORE</small><b id="score">0</b></div>
  <button id="pause" aria-label="Pause" type="button">II</button>
- <button id="fs-hud" class="fs-button" data-fullscreen type="button" aria-pressed="false">Full screen</button>
+ <button id="fs-hud" class="fs-button" data-fullscreen type="button" aria-pressed="false" aria-label="Full screen" title="Full screen"><span class="fs-face" aria-hidden="true"><svg class="fs-enter" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H3v5M16 3h5v5M21 16v5h-5M3 16v5h5"/></svg><svg class="fs-exit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h5V3M21 8h-5V3M16 21v-5h5M8 21v-5H3"/></svg></span></button>
  <div id="crosshair"><i></i></div>
  <div id="hitmarker" hidden>×</div>
  <div id="banner" hidden></div>
@@ -61,15 +61,15 @@
   <h1><span id="title-a">NORTH END</span><span id="title-b">SLINKYS</span></h1>
   <p id="message"></p>
   <button id="play" type="button">Play</button>
-  <button id="fs-menu" class="fs-button" data-fullscreen type="button" aria-pressed="false">Full screen</button>
   <p id="fs-hint" hidden>Add to Home Screen for full screen</p>
   <div id="phone-look" hidden><label for="look-sensitivity">Look speed</label><input id="look-sensitivity" type="range" min="40" max="200" step="10" value="100"><output id="look-sensitivity-value" for="look-sensitivity">100%</output></div>
   <div id="controls-desktop" class="controls"><b>WASD</b> move &nbsp; <b>Mouse</b> look<br><b>Click</b> fire &nbsp; <b>Right-click</b> aim &nbsp; <b>R</b> reload<br><b>1–4 / Q</b> swap weapon &nbsp; <b>Shift</b> sprint &nbsp; <b>Space</b> jump<br><b>F</b> full screen &nbsp; <b>Esc</b> pause</div>
   <div id="controls-phone" class="controls" hidden>Left stick to move. Push it all the way to sprint.<br>Drag the right side or the Fire button to look.<br>Tap Swap weapon to switch to the next gun.</div>
  </div>
+ <button id="fs-menu" class="fs-button" data-fullscreen type="button" aria-pressed="false" aria-label="Full screen" title="Full screen"><span class="fs-face" aria-hidden="true"><svg class="fs-enter" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H3v5M16 3h5v5M21 16v5h-5M3 16v5h5"/></svg><svg class="fs-exit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h5V3M21 8h-5V3M16 21v-5h5M8 21v-5H3"/></svg></span></button>
 </div>
 <button id="sound" type="button" aria-pressed="true">Sound on</button>
-<div id="footer"><span>v0.1.9 prototype</span> · <a href="./CREDITS.md" target="_blank" rel="noopener">Credits</a></div>
+<div id="footer"><span>v0.1.10 prototype</span> · <a href="./CREDITS.md" target="_blank" rel="noopener">Credits</a></div>
 <div id="fs-note" role="status" aria-live="polite" hidden></div>
 <div id="loading">Loading North End…</div>
 <script type="module" src="./src/main.js"></script>

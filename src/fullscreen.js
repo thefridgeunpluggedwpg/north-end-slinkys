@@ -20,7 +20,7 @@ export function createFullscreen({isTouch,getMode,resize,onTogglePlaying,onPlayi
   const on=!!element();
   for(const b of buttons){
    b.hidden=!supported||(b.id==='fs-menu'&&!['ready','paused'].includes(getMode()));
-   b.textContent=on?'Exit full screen':'Full screen';
+   b.title=on?'Exit full screen':'Full screen';
    b.setAttribute('aria-pressed',String(on));
    b.setAttribute('aria-label',on?'Exit full screen':'Full screen');
   }

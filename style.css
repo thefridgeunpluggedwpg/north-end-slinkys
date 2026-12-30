@@ -292,3 +292,32 @@ body.touch #touch #swap .swap-icon{width:20px;height:20px}
 body.touch #touch #swap .tc-label{font-size:14px;line-height:.9;text-align:left;margin:0}
 body.touch #touch #swap .swap-current{display:flex;align-items:center;justify-content:center;gap:3px;width:74px;border-top:1px solid rgba(255,248,223,.45);padding-top:2px;font:400 11px/1 Bangers,Impact,sans-serif;text-transform:uppercase;white-space:nowrap}
 body.touch #touch #swap .gun{width:22px;height:12px}
+
+/* Compact full-screen button in the top-right corner. The outer 44px area is the tap target. */
+#fs-hud,#fs-menu,#controls-guide #cg-fs{position:fixed;left:auto;top:calc(4px + env(safe-area-inset-top));right:calc(4px + env(safe-area-inset-right));bottom:auto;display:grid;place-items:center;width:44px;height:44px;min-width:44px;min-height:44px;margin:0;padding:0;border:0;border-radius:6px;background:transparent;color:#30204d;box-shadow:none;transform:none;z-index:7;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+#fs-menu{position:fixed}
+#fs-hud .fs-face,#fs-menu .fs-face,#controls-guide #cg-fs .fs-face{display:grid;place-items:center;width:36px;height:36px;border:2px solid #30204d;border-radius:3px 10px 3px 10px;background:#ffdf67;box-shadow:2px 2px 0 #30204d;pointer-events:none}
+.fs-face svg{display:block;width:21px;height:21px;pointer-events:none}
+.fs-face .fs-exit,.fs-button[aria-pressed="true"] .fs-face .fs-enter{display:none}
+.fs-button[aria-pressed="true"] .fs-face .fs-exit{display:block}
+#fs-hud:hover,#fs-menu:hover,#controls-guide #cg-fs:hover{background:transparent;color:#30204d}
+#fs-hud:hover .fs-face,#fs-menu:hover .fs-face,#controls-guide #cg-fs:hover .fs-face{background:#fff8df}
+#fs-hud:active,#fs-menu:active,#controls-guide #cg-fs:active{transform:none;box-shadow:none}
+#fs-hud:active .fs-face,#fs-menu:active .fs-face,#controls-guide #cg-fs:active .fs-face{transform:translate(1px,1px);box-shadow:1px 1px 0 #30204d}
+body:has(#fs-hud:not([hidden])) #pause{right:calc(56px + env(safe-area-inset-right));top:calc(14px + env(safe-area-inset-top))}
+body:has(#fs-hud:not([hidden])) #ammobox{top:74px}
+@media(max-width:600px){
+ body:has(#fs-hud:not([hidden])) #pause{top:calc(5px + env(safe-area-inset-top))}
+ body:has(#fs-hud:not([hidden])) #scorebox{right:calc(114px + env(safe-area-inset-right))}
+ body:has(#fs-menu:not([hidden])) #overlay{padding-top:56px}
+}
+@media(max-height:500px){
+ body:has(#fs-hud:not([hidden])) #pause{top:calc(5px + env(safe-area-inset-top))}
+ body:has(#fs-hud:not([hidden])) #ammobox{top:10px;right:calc(114px + env(safe-area-inset-right))}
+ body:has(#overlay:not([hidden])) #sound{right:calc(58px + env(safe-area-inset-right))}
+}
+.cg-head-actions{align-items:center}
+body:has(#controls-guide:not([hidden])) .cg-head{padding-right:32px}
+@media(max-height:500px) and (max-width:760px){
+ body:has(#fs-hud:not([hidden])) #ammobox{top:calc(58px + env(safe-area-inset-top));right:calc(12px + env(safe-area-inset-right))}
+}
