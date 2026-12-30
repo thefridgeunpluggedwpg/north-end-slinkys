@@ -264,3 +264,23 @@ body:has(#controls-guide:not([hidden])) #fs-note{z-index:11}
  #cg-panel{animation:none}
  #controls-open,.cg-cap{transition:none}
 }
+
+/* Last enemies: comic direction markers */
+#enemy-markers{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:0}
+.enemy-marker{position:absolute;left:0;top:0;display:flex;flex-direction:column;align-items:center;gap:1px;color:#d7f45b;pointer-events:none;will-change:transform}
+.enemy-marker .em-arrow{width:32px;height:30px;overflow:visible;filter:drop-shadow(2px 2px 0 #30204d);animation:em-nudge .7s steps(2,end) infinite alternate}
+.enemy-marker .em-label{display:flex;align-items:baseline;gap:5px;white-space:nowrap;background:#fff8df;color:#30204d;border:2.5px solid #30204d;border-radius:3px 10px 3px 10px;padding:1px 8px 0;box-shadow:3px 3px 0 #30204d;transform:rotate(-3deg);font:400 20px/1.1 Bangers,Impact,sans-serif;letter-spacing:.045em}
+.enemy-marker .em-label b{font-weight:400}
+.enemy-marker .em-label span{background:#ffdf67;border-left:2px solid #30204d;padding-left:5px;font-size:17px}
+.enemy-marker:nth-child(2) .em-label{transform:rotate(2deg)}
+.enemy-marker{--nudge:0px}
+@keyframes em-nudge{from{translate:0 0}to{translate:0 -2px}}
+@media(max-width:600px),(max-height:500px){
+ .enemy-marker .em-arrow{width:23px;height:22px}
+ .enemy-marker .em-label{font-size:16px;border-width:2px;padding:1px 6px 0;gap:4px;box-shadow:2px 2px 0 #30204d}
+ .enemy-marker .em-label span{font-size:14px;padding-left:4px}
+}
+@media(max-width:600px){
+ #wavebox small{display:inline;align-self:center}
+}
+@media(prefers-reduced-motion:reduce){.enemy-marker .em-arrow{animation:none}}

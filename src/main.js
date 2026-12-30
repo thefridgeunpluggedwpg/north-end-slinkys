@@ -9,6 +9,7 @@ import { createControlsGuide } from './controls-guide.js';
 import { createAudio } from './audio.js';
 import { createZombies } from './zombies.js';
 import { createEnemies } from './enemies.js';
+import { createEnemyMarkers } from './enemy-markers.js';
 import { createPlayer,syncPlayerCamera,movePlayer } from './player.js';
 import { createProps } from './props.js';
 import { floors, mansion, skyFx, boundary } from './world.js';
@@ -143,6 +144,7 @@ const enemySystem=createEnemies({enemies,player,game,walk,mansion,camera,setCame
  sound:(n,e)=>sound(n,e),die:()=>die(),burst:(...a)=>burst(...a),
  hasZombies:()=>!!zombies,onHurt:()=>{damageFlash=1;}});
 const spawn=enemySystem.spawn,enemyHit=enemySystem.enemyHit,updateEnemies=enemySystem.update;
+const enemyMarkers=createEnemyMarkers({enemies,player,game,camera});
 function clearInput(){
  keys.clear();input.fire=false;input.aim=false;input.tap=false;input.mx=0;input.my=0;input.jump=false;
  stickId=null;lookIds.clear();fireIds.clear();
@@ -189,12 +191,12 @@ function start(fresh=false){
 }
 function pause(){
  if(game.mode!=='playing')return;
- game.mode='paused';sfx.pause();clearInput();overlay('paused');
+ game.mode='paused';sfx.pause();enemyMarkers.update(0,true);clearInput();overlay('paused');
  if(document.pointerLockElement)document.exitPointerLock();
 }
 function die(){
  if(game.mode!=='playing')return;
- player.health=0;game.mode='dead';clearInput();reloadAudio=null;pumpAudio=null;sfx.stopWhere(v=>['reload','pump'].includes(v.group));sound('death');overlay('dead');
+ player.health=0;game.mode='dead';enemyMarkers.update(0,true);clearInput();reloadAudio=null;pumpAudio=null;sfx.stopWhere(v=>['reload','pump'].includes(v.group));sound('death');overlay('dead');
  if(document.pointerLockElement)document.exitPointerLock();
 }
 function banner(text,time=1.8){$('banner').textContent=text;bannerTime=time;$('banner').hidden=false;}
@@ -242,7 +244,7 @@ function shoot(){
   const end=origin.clone().addScaledVector(d,best);
   if(target){
    hitAny=true;hitSoundTarget=target;target.hp-=g.damage;target.hit=1;if(target.type==='zombie'&&!(target.hitReact>0))target.hitReact=.4;
-   walk.move(target,d.x*(g.pellets>1?.05:.12),d.z*(g.pellets>1?.05:.12),.3);
+   if(!target.ghost)walk.move(target,d.x*(g.pellets>1?.05:.12),d.z*(g.pellets>1?.05:.12),.3);
    boundary.constrainWalker(target,.3,0);
    burst(end,2,0xf4e9c8,.18);
    if(target.hp<=0){target.dead=.001;killed=true;game.kills++;game.score+=target.type==='zombie'?150:100;sfx.play(target.type==='zombie'?'zombieDeath':'slinky',target,{group:target.type==='zombie'?'zombieDeath':'slinky'});}
@@ -472,6 +474,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();});
 function update(dt){
  if(game.mode!=='playing'||controlsGuide?.isOpen())return;
  game.time+=dt;
+ enemySystem.reconcile();
  const beforeX=player.x,beforeZ=player.z;
  const {len}=movePlayer({player,keys,input,walk},dt);
  // Ease outward movement near the map edge.
@@ -487,13 +490,13 @@ function update(dt){
  damageFlash=Math.max(0,damageFlash-dt*2.8);hitMarker=Math.max(0,hitMarker-dt);
  bannerTime-=dt;if(bannerTime<=0)$('banner').hidden=true;
 
- if(game.wave===0||(game.remaining===0&&!enemies.some(e=>e.dead<=0))){
+ if(game.wave===0||(enemySystem.left()===0)){
   game.breakTimer-=dt;
   if(game.breakTimer<=0)nextWave();
  }
  navTimer-=dt;
  if(navTimer<=0){walk.update(player.x,player.z);navTimer=.65;}
- const alive=enemies.reduce((n,e)=>n+(e.dead<=0?1:0),0);
+ const alive=enemySystem.aliveCount();
  game.spawnTimer-=dt;
  if(game.remaining>0&&game.spawnTimer<=0&&alive<(low?9:14)){
   if(spawn()){game.remaining--;game.spawnTimer=Math.max(.45,1.3-game.wave*.06);}
@@ -507,8 +510,10 @@ function update(dt){
  input.tap=input.tap&&weapons.state==='draw'?true:false;
 
  updateEnemies(dt);
- for(const e of enemies)boundary.constrainWalker(e,.3,dt);
- if(game.remaining===0&&!enemies.some(e=>e.dead<=0)&&game.breakTimer<=0){
+ for(const e of enemies)if(e)boundary.constrainWalker(e,.3,dt);
+ enemySystem.reconcile();
+ enemySystem.safety(dt);
+ if(enemySystem.left()===0&&game.breakTimer<=0){
   game.breakTimer=2.5;banner('WAVE '+game.wave+' CLEARED',2.2);
  }
  if(props){
@@ -530,7 +535,9 @@ function hud(){
  set('mag','/ '+weapons.reserve[weapons.index]);
  set('weapon',weapons.gun.label+(weapons.state==='reload'?' · reloading':''));
  set('wave',String(Math.max(1,game.wave)));set('score',String(game.score));
- set('left',String(game.remaining+enemies.reduce((n,e)=>n+(e.dead<=0?1:0),0)));
+ const left=enemySystem.left();
+ set('left',String(left));
+ enemyMarkers.update(left,!!controlsGuide?.isOpen());
  $('health-fill').style.transform='scaleX('+Math.max(0,player.health/100)+')';
  $('damage').style.opacity=String(damageFlash*.65);
  $('hitmarker').hidden=hitMarker<=0;$('hitmarker').classList.toggle('kill',lastHitKill);

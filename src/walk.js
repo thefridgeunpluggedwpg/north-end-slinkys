@@ -147,6 +147,20 @@ export function createWalk(colliders, floors = [], bounds = { x: 124, z: 214 }) 
     return best;
   }
   const dirs=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
+  // The grid samples only cell centres. Check the short gap between cells too,
+  // because a thin fence can sit entirely between two open centres.
+  const edgeKnown=new Uint8Array(W*H),edgeOpen=new Uint8Array(W*H);
+  function edge(c,n,k){
+    const bit=1<<k;
+    if(!(edgeKnown[c]&bit)){
+      const x0=cx(c),z0=cz(c),x1=cx(n),z1=cz(n);
+      let open=!walls[n]&&!walls[c];
+      for(let q=1;q<12&&open;q++)if(blocked(x0+(x1-x0)*q/12,z0+(z1-z0)*q/12,.32))open=false;
+      edgeKnown[c]|=bit;if(open)edgeOpen[c]|=bit;
+    }
+    return (edgeOpen[c]&bit)!==0;
+  }
+  function route(x,z){const c=nearest(x,z);return c>=0&&dist[c]!==0xffffffff?dist[c]*S:Infinity;}
   function update(x,z){
     dist.fill(0xffffffff);
     const start=nearest(x,z);if(start<0)return;
@@ -158,6 +172,7 @@ export function createWalk(colliders, floors = [], bounds = { x: 124, z: 214 }) 
         if((di<0&&i===0)||(di>0&&i===W-1))continue;
         const n=c+di+dj*W;if(n<0||n>=W*H||walls[n]||dist[n]!==0xffffffff)continue;
         if(di&&dj&&(walls[c+di]||walls[c+dj*W]))continue;
+        if(!edge(c,n,k))continue;
         dist[n]=dist[c]+1;queue[tail++]=n;
       }
     }
@@ -171,10 +186,12 @@ export function createWalk(colliders, floors = [], bounds = { x: 124, z: 214 }) 
     for(let step=0;step<3;step++){
       let best=c,bd=dist[c];
       const i=c%W;
-      for(const [di,dj] of dirs){
+      for(let k=0;k<8;k++){
+        const [di,dj]=dirs[k];
         if((di<0&&i===0)||(di>0&&i===W-1))continue;
         const n=c+di+dj*W;if(n<0||n>=W*H||walls[n])continue;
         if(di&&dj&&(walls[c+di]||walls[c+dj*W]))continue;
+        if(!edge(c,n,k))continue;
         if(dist[n]<bd){bd=dist[n];best=n;}
       }
       if(best===c)break;
@@ -190,6 +207,7 @@ export function createWalk(colliders, floors = [], bounds = { x: 124, z: 214 }) 
         const k=key(i,j);if(!cells.has(k))cells.set(k,[]);cells.get(k).push(c);
       }
     for(let i=0;i<W*H;i++)if(!walls[i]&&Math.abs(cx(i)-c.x)<ex+2&&Math.abs(cz(i)-c.z)<ez+2&&blocked(cx(i),cz(i),.43))walls[i]=1;
+    for(let i=0;i<W*H;i++)if(Math.abs(cx(i)-c.x)<ex+4&&Math.abs(cz(i)-c.z)<ez+4){edgeKnown[i]=0;edgeOpen[i]=0;}
   }
-  return {blocked,ground,move,clear,ray,update,reachable,next,nearest,addCollider};
+  return {blocked,ground,move,clear,ray,update,reachable,next,nearest,addCollider,route};
 }
