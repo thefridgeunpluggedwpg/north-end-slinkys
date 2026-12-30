@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { makeRng } from './rng.js';
 import { LAYOUT } from './block.js';
+import { openGable, gableSiding, shingleUV, applyRoofUVShader, SIDING_TILE } from './roofs.js';
 import { asphaltTextures, concreteTexture, grassTexture, sidingTexture, shingleTexture, foundationTexture, leafTexture, barkTexture } from './textures.js';
 
 const L = LAYOUT;
@@ -63,12 +64,8 @@ function boxUV(w, h, d, scale) {
   return g;
 }
 function gableUnit() {
-  // width 1 along X, depth 1 along Z, rise 1, base at y=0
-  const s = new THREE.Shape();
-  s.moveTo(-0.5, 0); s.lineTo(0.5, 0); s.lineTo(0, 1); s.closePath();
-  const g = new THREE.ExtrudeGeometry(s, { depth: 1, bevelEnabled: false });
-  g.translate(0, 0, -0.5);
-  return g;
+  // width 1 along X, depth 1 along Z, rise 1, base at y=0. Open ends (no shingled caps).
+  return openGable(1, 1, 1);
 }
 function hipUnit() {
   const W = 0.5, D = 0.5, h = 1, ridge = 0.18;
@@ -141,7 +138,7 @@ export function buildNeighbourhood(scene, block, { seed = 1907, quality = 'high'
   const matKerb = std({ map: concrete.map, color: 0xd8d4cc, roughness: 0.85 });
   const matGrass = std({ map: grass, roughness: 1.0 });
   const matSiding = std({ map: siding.map, normalMap: siding.normalMap, color: 0xffffff, roughness: 0.78, normalScale: new THREE.Vector2(0.8, 0.8) });
-  const matRoof = std({ map: shingle.map, normalMap: shingle.normalMap, color: 0xffffff, roughness: 0.95 });
+  const matRoof = applyRoofUVShader(std({ map: shingle.map, normalMap: shingle.normalMap, color: 0xffffff, roughness: 0.95 }));
   const matFound = std({ map: foundation, roughness: 0.95 });
   const matTrim = std({ color: 0xffffff, roughness: 0.68 });
   const matDoor = std({ color: 0xffffff, roughness: 0.55 });
@@ -156,11 +153,12 @@ export function buildNeighbourhood(scene, block, { seed = 1907, quality = 'high'
 
   const S = new Surf();
   const I = new Instancer();
+  const gableEnds = [];
+  const addGable = (geo, m, color) => { const g = geo.clone(); if (m) g.applyMatrix4(m); const c = color ? color.clone() : new THREE.Color(1,1,1); const n = g.attributes.position.count; const arr = new Float32Array(n*3); for (let i=0;i<n;i++){arr[i*3]=c.r;arr[i*3+1]=c.g;arr[i*3+2]=c.b;} g.setAttribute('color', new THREE.BufferAttribute(arr,3)); gableEnds.push(g); };
   I.kind('walls', boxUV(7.4, 3.6, 9.4, 2.2), matSiding);
   I.kind('foundation', new THREE.BoxGeometry(1, 1, 1), matFound);
   I.kind('roofGable', gableUnit(), matRoof);
   I.kind('roofHip', hipUnit(), matRoof);
-  I.kind('gableEnd', gableUnit(), matSiding);
   I.kind('trim', new THREE.BoxGeometry(1, 1, 1), matTrim);
   I.kind('door', new THREE.BoxGeometry(1, 1, 1), matDoor, false);
   I.kind('glass', new THREE.BoxGeometry(1, 1, 1), matGlass, false);
@@ -353,6 +351,13 @@ matPicketStrip.onBeforeCompile = (shader) => {
       I.add(name, mat4(wx, y, wz, ry, sx, sy, sz), color);
     };
     const sc = col(h.siding), tc = col(h.trim), rc = col(h.roofColour);
+    // gable-end siding triangle in house-local coords, transformed like put()
+    const gableTri = (axis, lx, y0, lz, span, hgt, flip) => {
+      const g = gableSiding({ axis, at: 0, span, y0, h: hgt, flip });
+      const [wx, wz] = toWorld(lx, cz - lz);
+      g.applyMatrix4(mat4(wx, 0, wz, ry, 1, 1, 1));
+      addGable(g, null, sc);
+    };
     put('foundation', 0, (fy - 0.1) / 2, 0, W + 0.12, fy + 0.1, D + 0.12);
     put('walls', 0, fy + h.wallH / 2, 0, W, h.wallH, D, sc);
     put('trim', 0, fy + 0.06, 0, W + 0.06, 0.12, D + 0.06, tc);
@@ -361,7 +366,8 @@ matPicketStrip.onBeforeCompile = (shader) => {
     if (h.roof === 'sideGable') {
       const rh = (D / 2 + ov) * h.pitch * 0.9;
       put('roofGable', 0, eaveY, 0, D + ov * 2, rh, W + ov * 2, rc, Math.PI / 2);
-      for (const sx of [-1, 1]) put('gableEnd', sx * (W / 2 + 0.01), eaveY, 0, D, (D / 2) * h.pitch * 0.9, 0.04, sc, Math.PI / 2);
+      for (const sx of [-1, 1]) gableTri('x', sx * (W / 2 + 0.006), eaveY, 0, D, rh * (D / 2) / (D / 2 + ov), sx > 0);
+      for (const sx of [-1, 1]) gableTri('x', sx * (W / 2 + ov - 0.012), eaveY, 0, D + ov * 2, rh, sx > 0);
       for (const sz of [-1, 1]) put('trim', 0, eaveY - 0.04, sz * (D / 2 + ov), W + ov * 2, 0.18, 0.04, tc);
     } else if (h.roof === 'hip') {
       const rh = (W / 2 + ov) * h.pitch * 0.8;
@@ -370,11 +376,14 @@ matPicketStrip.onBeforeCompile = (shader) => {
     } else {
       const rh = (W / 2 + ov) * h.pitch;
       put('roofGable', 0, eaveY, 0, W + ov * 2, rh, D + ov * 2, rc);
+      for (const sz of [-1, 1]) gableTri('z', 0, eaveY, sz * (D / 2 + 0.006), W, rh * (W / 2) / (W / 2 + ov), sz < 0);
+      for (const sz of [-1, 1]) gableTri('z', 0, eaveY, sz * (D / 2 + ov - 0.012), W + ov * 2, rh, sz < 0);
       for (const sz of [-1, 1]) put('trim', 0, eaveY - 0.04, sz * (D / 2 + ov), W + ov * 2, 0.18, 0.04, tc);
       for (const sx of [-1, 1]) put('trim', sx * (W / 2 + ov), eaveY - 0.04, 0, 0.04, 0.18, D + ov * 2, tc);
       if (h.roof === 'crossGable') {
         const cw = W * 0.48, ch = (cw / 2) * (h.pitch + 0.15);
         put('roofGable', -W * 0.2, eaveY + 0.1, D / 2 + 0.6, 2.6, ch, cw + 0.5, rc, Math.PI / 2);
+        gableTri('z', -W * 0.2, eaveY + 0.1, D / 2 + 0.6 + 1.3 + 0.006, cw, ch * (cw / 2) / (cw / 2 + 0.25), false);
       }
     }
     if (h.chimney) put('trim', rng.range(-W * 0.3, W * 0.3), eaveY + 1.0, rng.range(-D * 0.3, D * 0.3), 0.55, 2.2, 0.55, col('#8a4a38'));
@@ -509,14 +518,18 @@ matPicketStrip.onBeforeCompile = (shader) => {
     const sc = col(rng.pick(sidingColours));
     if (lot.axis === 'z') {
       I.add('walls', mat4(x, gh / 2, z, 0, gd, gh, gw), sc);
-      I.add('roofGable', mat4(x, gh, z, Math.PI / 2, gw + 0.5, rng.range(0.8, 1.2), gd + 0.5), col(rng.pick(roofColours)));
+      const gr1 = rng.range(0.8, 1.2);
+      I.add('roofGable', mat4(x, gh, z, Math.PI / 2, gw + 0.5, gr1, gd + 0.5), col(rng.pick(roofColours)));
+      for (const sx of [-1, 1]) { const g = gableSiding({ axis: 'x', at: 0, span: gw, y0: gh, h: gr1 * (gw / 2) / (gw / 2 + 0.25), flip: sx > 0 }); g.translate(x + sx * (gd / 2 + 0.006), 0, z); addGable(g, null, sc); const go = gableSiding({ axis: 'x', at: 0, span: gw + 0.5, y0: gh, h: gr1, flip: sx > 0 }); go.translate(x + sx * ((gd + 0.5) / 2 - 0.012), 0, z); addGable(go, null, sc); }
       const [dx, dz] = toWorld(la, dist + gd / 2 + 0.03);
       I.add('garageDoor', mat4(dx, 1.0, dz, 0, 0.05, 2.0, 2.6));
       colliders.push({ type: 'box', kind: 'garage', x, z, hw: gd / 2, hd: gw / 2 });
       occluders.push({ x, z, hw: gd / 2, hd: gw / 2, h: gh + 1 });
     } else {
       I.add('walls', mat4(x, gh / 2, z, 0, gw, gh, gd), sc);
-      I.add('roofGable', mat4(x, gh, z, 0, gw + 0.5, rng.range(0.8, 1.2), gd + 0.5), col(rng.pick(roofColours)));
+      const gr2 = rng.range(0.8, 1.2);
+      I.add('roofGable', mat4(x, gh, z, 0, gw + 0.5, gr2, gd + 0.5), col(rng.pick(roofColours)));
+      for (const sz of [-1, 1]) { const g = gableSiding({ axis: 'z', at: 0, span: gw, y0: gh, h: gr2 * (gw / 2) / (gw / 2 + 0.25), flip: sz < 0 }); g.translate(x, 0, z + sz * (gd / 2 + 0.006)); addGable(g, null, sc); const go = gableSiding({ axis: 'z', at: 0, span: gw + 0.5, y0: gh, h: gr2, flip: sz < 0 }); go.translate(x, 0, z + sz * ((gd + 0.5) / 2 - 0.012)); addGable(go, null, sc); }
       const [dx, dz] = toWorld(la, dist + gd / 2 + 0.03);
       I.add('garageDoor', mat4(dx, 1.0, dz, 0, 2.6, 2.0, 0.05));
       colliders.push({ type: 'box', kind: 'garage', x, z, hw: gw / 2, hd: gd / 2 });
@@ -720,6 +733,7 @@ matPicketStrip.onBeforeCompile = (shader) => {
       I.add('walls', mat4(cx, fy + wallH / 2, zz, 0, d, wallH, w), sc);
       const rh = (w / 2 + 0.3) * rng.range(0.6, 0.9);
       I.add('roofGable', mat4(cx, fy + wallH, zz, Math.PI / 2, w + 0.7, rh, d + 0.7), rc);
+      for (const sx of [-1, 1]) { const g = gableSiding({ axis: 'x', at: 0, span: w, y0: fy + wallH, h: rh * (w / 2) / (w / 2 + 0.35), flip: sx > 0 }); g.translate(cx + sx * (d / 2 + 0.006), 0, zz); addGable(g, null, sc); }
       // back door and two windows facing the lane
       const fx = back - s * 0.04;
       I.add('door', mat4(fx, fy + 1.0, zz + rng.range(-1.5, 1.5), 0, 0.06, 2.0, 0.95), col(rng.pick(doorColours)));
@@ -745,7 +759,45 @@ matPicketStrip.onBeforeCompile = (shader) => {
   for (const arr of [colliders,occluders,newTrees]) {
     for(let i=arr.length-1;i>=0;i--) if(inMansionSite(arr[i].x,arr[i].z))arr.splice(i,1);
   }
+  if (gableEnds.length) {
+    const gm = matSiding.clone(); gm.vertexColors = true; gm.side = THREE.DoubleSide;
+    const gmesh = new THREE.Mesh(mergeGeometries(gableEnds, false), gm);
+    gmesh.name = 'gable-siding'; gmesh.castShadow = false; gmesh.receiveShadow = true;
+    group.add(gmesh);
+  }
   const stats = I.build(group);
+  // Instanced roofs do not scale their UVs, and the shader hook is overwritten later.
+  // Expand each roof instance into world space and bake slope UVs (u along eave, v up slope).
+  const baked = [];
+  group.traverse(o => { if (o.isInstancedMesh && (o.name === 'roofGable' || o.name === 'roofHip')) baked.push(o); });
+  for (const im of baked) {
+    const parts = [];
+    const base = im.geometry.index ? im.geometry.toNonIndexed() : im.geometry;
+    const m = new THREE.Matrix4();
+    const col = new THREE.Color();
+    for (let i = 0; i < im.count; i++) {
+      im.getMatrixAt(i, m);
+      const g = base.clone();
+      g.applyMatrix4(m);
+      const uvgeo = shingleUV(g);
+      if (im.instanceColor) {
+        im.getColorAt(i, col);
+        const n = uvgeo.attributes.position.count;
+        const arr = new Float32Array(n * 3);
+        for (let k = 0; k < n; k++) { arr[k*3] = col.r; arr[k*3+1] = col.g; arr[k*3+2] = col.b; }
+        uvgeo.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+      }
+      parts.push(uvgeo);
+    }
+    const mat = im.material.clone();
+    if (im.instanceColor) mat.vertexColors = true;
+    const mesh = new THREE.Mesh(mergeGeometries(parts, false), mat);
+    mesh.name = im.name;
+    mesh.castShadow = im.castShadow;
+    mesh.receiveShadow = im.receiveShadow;
+    im.parent.add(mesh);
+    im.parent.remove(im);
+  }
   block.treeSpots.push(...newTrees);
   return { group, houses: houses.length, trees: treeSpots.length, lots: lots.length, boulGrass, ...stats };
 }

@@ -175,27 +175,46 @@ export function shingleTexture(size = 512, seed = 51) {
   const rng = makeRng(seed), noise = makeNoise2D(seed);
   const c = canvas(size), ctx = c.getContext('2d');
   const hc = canvas(size), hctx = hc.getContext('2d');
-  ctx.fillStyle = '#cfcac2'; ctx.fillRect(0, 0, size, size);
-  hctx.fillStyle = '#a0a0a0'; hctx.fillRect(0, 0, size, size);
-  const rows = 12, rh = size / rows, cols = 6, cw = size / cols;
+  ctx.fillStyle = '#bdb7ae'; ctx.fillRect(0, 0, size, size);
+  hctx.fillStyle = '#808080'; hctx.fillRect(0, 0, size, size);
+  // 3-tab asphalt: 12 horizontal courses, 5 tabs each (tab/exposure = 12/5 = 2.4).
+  // Texture v runs up the slope, u along the eave. Canvas y runs downward, flipY puts
+  // canvas bottom at v=0, so the butt edge of a course is its low-v (down-slope) edge.
+  const rows = 12, rh = size / rows, cols = 5, cw = size / cols;
+  const slot = Math.max(2, size / 170);
   for (let r = 0; r < rows; r++) {
-    const y0 = r * rh, off = (r % 2) * cw * 0.5;
+    // r = 0 is the bottom row of the canvas = lowest course
+    const yTop = size - (r + 1) * rh, yBot = size - r * rh;
+    const off = (r % 2) * cw * 0.5;
     for (let k = -1; k <= cols; k++) {
       const x0 = k * cw + off;
       const t = rng();
-      const v = 170 + t * 60;
-      ctx.fillStyle = `rgb(${v | 0},${(v * 0.98) | 0},${(v * 0.95) | 0})`;
-      ctx.fillRect(x0 + 1, y0, cw - 2, rh);
-      ctx.fillStyle = 'rgba(20,18,16,0.55)'; ctx.fillRect(x0, y0, 2, rh);
-      hctx.fillStyle = 'rgb(200,200,200)'; hctx.fillRect(x0 + 1, y0, cw - 2, rh - 2);
-      hctx.fillStyle = 'rgb(40,40,40)'; hctx.fillRect(x0, y0, 2, rh);
+      const v = 165 + t * 55;
+      ctx.fillStyle = 'rgb(' + (v | 0) + ',' + ((v * 0.97) | 0) + ',' + ((v * 0.93) | 0) + ')';
+      ctx.fillRect(x0, yTop, cw, rh);
+      // granule variation
+      ctx.fillStyle = 'rgba(255,255,255,' + (0.02 + rng() * 0.05) + ')';
+      ctx.fillRect(x0, yTop, cw, rh * 0.35);
+      // vertical slot between tabs, running up-slope
+      ctx.fillStyle = 'rgba(12,10,9,0.8)';
+      ctx.fillRect(x0 - slot / 2, yTop, slot, rh);
+      hctx.fillStyle = 'rgb(185,185,185)';
+      hctx.fillRect(x0, yTop, cw, rh);
+      hctx.fillStyle = 'rgb(60,60,60)';
+      hctx.fillRect(x0 - slot / 2, yTop, slot, rh);
     }
-    ctx.fillStyle = 'rgba(0,0,0,0.38)'; ctx.fillRect(0, y0 + rh - 3, size, 3);
-    hctx.fillStyle = 'rgb(30,30,30)'; hctx.fillRect(0, y0 + rh - 3, size, 3);
+    // butt edge / shadow line on the down-slope side of the course
+    const sh = Math.max(2, rh * 0.16);
+    ctx.fillStyle = 'rgba(0,0,0,0.55)';
+    ctx.fillRect(0, yBot - sh, size, sh);
+    hctx.fillStyle = 'rgb(235,235,235)';
+    hctx.fillRect(0, yBot - sh * 0.5, size, sh * 0.5);
+    hctx.fillStyle = 'rgb(25,25,25)';
+    hctx.fillRect(0, yBot - sh, size, sh * 0.5);
   }
   const img = ctx.getImageData(0, 0, size, size);
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-    const g = fbm(noise, x / size * 40, y / size * 40, 2) * 26;
+    const g = fbm(noise, x / size * 40, y / size * 40, 2) * 22;
     const i = (y * size + x) * 4;
     img.data[i] = clamp255(img.data[i] + g); img.data[i + 1] = clamp255(img.data[i + 1] + g); img.data[i + 2] = clamp255(img.data[i + 2] + g);
   }

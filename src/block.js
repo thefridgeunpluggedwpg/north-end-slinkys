@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { makeRng } from './rng.js';
+import { openGable, shingleUV, gableSiding, applyRoofUVShader } from './roofs.js';
 import { asphaltTextures, concreteTexture, grassTexture, sidingTexture, shingleTexture, foundationTexture, leafTexture, barkTexture, radialSprite } from './textures.js';
 
 export const LAYOUT = {
@@ -230,7 +231,7 @@ export function buildBlock(scene, { seed = 1907, quality = 'high' } = {}) {
 
   const houseMats = new Map();
   const sidingMat = (hex) => { if (!houseMats.has('s' + hex)) houseMats.set('s' + hex, std({ userData: { surf: 'siding' },  map: siding.map, normalMap: siding.normalMap, color: new THREE.Color(hex), roughness: 0.78, normalScale: new THREE.Vector2(0.8, 0.8) })); return houseMats.get('s' + hex); };
-  const roofMat = (hex) => { if (!houseMats.has('r' + hex)) houseMats.set('r' + hex, std({ userData: { surf: 'roof' },  map: shingle.map, normalMap: shingle.normalMap, color: new THREE.Color(hex), roughness: 0.95 })); return houseMats.get('r' + hex); };
+  const roofMat = (hex) => { if (!houseMats.has('r' + hex)) houseMats.set('r' + hex, applyRoofUVShader(std({ userData: { surf: 'roof' },  map: shingle.map, normalMap: shingle.normalMap, color: new THREE.Color(hex), roughness: 0.95 }))); return houseMats.get('r' + hex); };
   const trimMat = (hex) => { if (!houseMats.has('t' + hex)) houseMats.set('t' + hex, std({ color: new THREE.Color(hex), roughness: 0.68 })); return houseMats.get('t' + hex); };
 
   for (const h of houses) buildHouse(h);
@@ -255,16 +256,17 @@ export function buildBlock(scene, { seed = 1907, quality = 'high' } = {}) {
 
     // roof
     const roofH = (W / 2 + ov) * h.pitch * (h.roof === 'sideGable' ? 0.8 : 1.0);
-    const addRoofSlab = (geo, x, y, z, ry) => local.add(rm, place(geo, { x, y, z, ry }), 1.4);
+    const roofParts = [];
+    const addRoofSlab = (geo, x, y, z, ry) => { const g = place(geo, { x, y, z, ry }); roofParts.push(g); };
+    const sidingEnds = [];
+    const addGableSiding = (opts, x, z) => { const g = gableSiding(opts); g.translate(x, 0, z); sidingEnds.push(g); };
     if (h.roof === 'frontGable' || h.roof === 'crossGable') {
       // ridge runs front-to-back (local Z)
-      addRoofSlab(gablePrism(W, roofH, D, ov), 0, eaveY, 0, 0);
-      // gable end walls: triangles front and back
-      for (const sz of [-1, 1]) {
-        const tri = gablePrism(W, (W / 2) * h.pitch, 0.02, 0);
-        local.add(sm, place(tri, { y: eaveY, z: sz * (D / 2 + 0.005) }), 2.2);
-      }
-      // fascia boards along the sloped gable edges
+      addRoofSlab(openGable(W + ov * 2, roofH, D + ov * 2), 0, eaveY, 0, 0);
+      // gable end walls: siding triangles front and back, same material/scale as the wall, at the wall plane
+      for (const sz of [-1, 1]) addGableSiding({ axis: 'z', at: sz * (D / 2 + 0.006), span: W, y0: eaveY, h: roofH * (W / 2) / (W / 2 + ov), flip: sz < 0 }, 0, 0);
+      // close the open rake overhang: full-size siding triangle just behind the barge board
+      for (const sz of [-1, 1]) addGableSiding({ axis: 'z', at: sz * (D / 2 + ov - 0.012), span: W + ov * 2, y0: eaveY, h: roofH, flip: sz < 0 }, 0, 0);
       const slopeLen = Math.hypot(W / 2 + ov, roofH);
       const ang = Math.atan2(roofH, W / 2 + ov);
       for (const sz of [-1, 1]) for (const sx of [-1, 1]) {
@@ -272,25 +274,33 @@ export function buildBlock(scene, { seed = 1907, quality = 'high' } = {}) {
         fb.rotateZ(-sx * ang);
         local.add(tm, place(fb, { x: sx * (W / 2 + ov) / 2, y: eaveY + roofH / 2 + 0.02, z: sz * (D / 2 + ov + 0.02) }));
       }
-      // eave fascia on long sides
       for (const sx of [-1, 1]) local.add(tm, boxAt(0.04, 0.18, D + ov * 2, sx * (W / 2 + ov), eaveY - 0.04, 0));
       if (h.roof === 'crossGable') {
-        // a front cross gable over the porch side
         const cw = W * 0.48, ch = (cw / 2) * (h.pitch + 0.15);
-        const cg = gablePrism(cw, ch, 2.6, 0.25); cg.rotateY(Math.PI / 2);
-        local.add(rm, place(cg, { x: -W * 0.2, y: eaveY + 0.1, z: D / 2 + 0.6 }), 1.4);
-        const tri = gablePrism(cw, (cw / 2) * (h.pitch + 0.15), 0.02, 0); tri.rotateY(Math.PI / 2);
-        local.add(sm, place(tri, { x: -W * 0.2, y: eaveY + 0.1, z: D / 2 + 1.9 }), 2.2);
+        const cg = openGable(cw + 0.5, ch, 2.6); cg.rotateY(Math.PI / 2);
+        roofParts.push(place(cg, { x: -W * 0.2, y: eaveY + 0.1, z: D / 2 + 0.6 }));
+        // front gable end of the cross gable, siding
+        const gs = gableSiding({ axis: 'x', at: 0, span: cw, y0: eaveY + 0.1, h: ch * (cw / 2) / (cw / 2 + 0.25) });
+        gs.rotateY(Math.PI / 2);
+        gs.translate(-W * 0.2, 0, D / 2 + 0.6 + 1.3 + 0.006);
+        sidingEnds.push(gs);
       }
     } else if (h.roof === 'sideGable') {
       const rh = (D / 2 + ov) * h.pitch * 0.9;
-      const gp = gablePrism(D, rh, W, ov); gp.rotateY(Math.PI / 2);
+      const gp = openGable(D + ov * 2, rh, W + ov * 2); gp.rotateY(Math.PI / 2);
       addRoofSlab(gp, 0, eaveY, 0, 0);
-      for (const sx of [-1, 1]) {
-        const tri = gablePrism(D, (D / 2) * h.pitch * 0.9, 0.02, 0); tri.rotateY(Math.PI / 2);
-        local.add(sm, place(tri, { x: sx * (W / 2 + 0.005), y: eaveY }), 2.2);
-      }
+      for (const sx of [-1, 1]) addGableSiding({ axis: 'x', at: sx * (W / 2 + 0.006), span: D, y0: eaveY, h: rh * (D / 2) / (D / 2 + ov), flip: sx > 0 }, 0, 0);
+      for (const sx of [-1, 1]) addGableSiding({ axis: 'x', at: sx * (W / 2 + ov - 0.012), span: D + ov * 2, y0: eaveY, h: rh, flip: sx > 0 }, 0, 0);
       for (const sz of [-1, 1]) local.add(tm, boxAt(W + ov * 2, 0.18, 0.04, 0, eaveY - 0.04, sz * (D / 2 + ov)));
+      for (const sx of [-1, 1]) {
+        const slopeLen = Math.hypot(D / 2 + ov, rh);
+        const ang = Math.atan2(rh, D / 2 + ov);
+        for (const sz of [-1, 1]) {
+          const fb = new THREE.BoxGeometry(0.04, 0.18, slopeLen);
+          fb.rotateX(sz * ang);
+          local.add(tm, place(fb, { x: sx * (W / 2 + ov + 0.02), y: eaveY + rh / 2 + 0.02, z: sz * (D / 2 + ov) / 2 }));
+        }
+      }
     } else {
       const rh = (W / 2 + ov) * h.pitch * 0.8;
       addRoofSlab(hipRoof(W, D, rh, ov), 0, eaveY, 0, 0);
@@ -301,10 +311,22 @@ export function buildBlock(scene, { seed = 1907, quality = 'high' } = {}) {
     if (h.dormer) {
       const dw = 2.0, dd = 2.2, dh = 1.5;
       const dz = hr.range(-1.5, 1.5);
-      local.add(sm, boxAt(dw, dh, dd, W * 0.0 + hr.range(-0.6, 0.6), eaveY + dh / 2 - 0.1, D / 2 - dd / 2 + 0.1 + dz * 0), 2.2);
-      const dr = gablePrism(dw, 0.6, dd, 0.15);
-      local.add(rm, place(dr, { y: eaveY + dh - 0.1, z: D / 2 - dd / 2 + 0.1 }), 1.4);
-      addWindow(local, tm, 0, eaveY + dh / 2 - 0.05, D / 2 + 0.12, 1.0, 0.95, 0);
+      // keep the dormer behind the front gable wall; it used to poke through once the shingled end cap was removed
+      const dormerZ = D / 2 - dd / 2 + 0.1 - 0.42;
+      const dormerX = 1.55 + hr.range(-0.25, 0.25); // down one slope so the dormer rises out of the roof instead of sitting under the ridge
+      local.add(sm, boxAt(dw, dh, dd, dormerX, eaveY + dh / 2 - 0.1, dormerZ), 2.2);
+      const dr = openGable(dw + 0.3, 0.6, dd + 0.3);
+      roofParts.push(place(dr, { x: dormerX, y: eaveY + dh - 0.1, z: dormerZ }));
+      for (const sz of [-1, 1]) {
+        const gs = gableSiding({ axis: 'z', at: 0, span: dw, y0: eaveY + dh - 0.1, h: 0.6 * (dw / 2) / (dw / 2 + 0.15), flip: sz < 0 });
+        gs.translate(dormerX, 0, dormerZ + sz * (dd / 2 + 0.006));
+        sidingEnds.push(gs);
+        // close the dormer rake overhang, same siding, just behind the roof end
+        const go = gableSiding({ axis: 'z', at: 0, span: dw + 0.3, y0: eaveY + dh - 0.1, h: 0.6, flip: sz < 0 });
+        go.translate(dormerX, 0, dormerZ + sz * ((dd + 0.3) / 2 - 0.012));
+        sidingEnds.push(go);
+      }
+      addWindow(local, tm, dormerX, eaveY + dh / 2 - 0.05, dormerZ + dd / 2 + 0.02, 1.0, 0.95, 0);
     }
     if (h.chimney) {
       const cx = hr.range(-W * 0.3, W * 0.3), cz = hr.range(-D * 0.3, D * 0.3);
@@ -365,7 +387,7 @@ export function buildBlock(scene, { seed = 1907, quality = 'high' } = {}) {
         local.add(sm, boxAt(pw, 2.5, porchDepth, px, fy + 1.25, frontZ + porchDepth / 2), 2.2);
         const n = 3;
         for (let k = 0; k < n; k++) addWindow(local, tm, px - pw / 2 + (k + 0.5) * pw / n, fy + 1.55, porchFront + 0.02, 1.1, 1.2, 0);
-        local.add(rm, boxAt(pw + 0.5, 0.16, porchDepth + 0.4, px, roofY + 0.1, frontZ + porchDepth / 2 + 0.1), 1.4);
+        roofParts.push(boxAt(pw + 0.5, 0.16, porchDepth + 0.4, px, roofY + 0.1, frontZ + porchDepth / 2 + 0.1));
       } else {
         // posts and railing
         const posts = h.porch === 'half' ? 2 : 3;
@@ -382,7 +404,7 @@ export function buildBlock(scene, { seed = 1907, quality = 'high' } = {}) {
         }
         // porch roof, slight slope
         const pr = boxAt(pw + 0.5, 0.14, porchDepth + 0.5, px, roofY + 0.12, frontZ + porchDepth / 2 + 0.1);
-        local.add(rm, pr, 1.4);
+        roofParts.push(pr);
         local.add(tm, boxAt(pw + 0.54, 0.16, 0.04, px, roofY + 0.1, porchFront + 0.36));
       }
       // steps down to ground
@@ -401,6 +423,9 @@ export function buildBlock(scene, { seed = 1907, quality = 'high' } = {}) {
       }
       local.add(tm, boxAt(1.8, 0.12, 1.1, doorX, fy + 2.5, frontZ + 0.5));
     }
+
+    for (const g of roofParts) local.add(rm, shingleUV(g));
+    for (const g of sidingEnds) local.add(sm, g);
 
     // place into world: local +Z faces the street
     const x = h.side * (L.lotFront + h.setback + D / 2);
@@ -626,7 +651,7 @@ export function buildBlock(scene, { seed = 1907, quality = 'high' } = {}) {
   // ---------- back-lane garages, far-side lane houses and houses across the cross streets (fills the horizon) ----------
   const rngFar = makeRng(seed + 31);
   const farSidings = ['#b9ad97', '#8e9b8a', '#a58a6e', '#c2b59c', '#7f8c99', '#b09a7a', '#9c8b78'].map(c => std({ map: siding.map, color: c, roughness: 0.85 }));
-  const farRoof = std({ map: shingle.map, color: 0x6b625a, roughness: 0.95 });
+  const farRoof = applyRoofUVShader(std({ userData: { surf: 'roof' }, map: shingle.map, color: 0x6b625a, roughness: 0.95 }));
   const garageDoor = std({ color: 0xd8d2c4, roughness: 0.7 });
   const gable = (w, d, rise) => {
     // triangular prism roof, ridge along z
@@ -638,7 +663,13 @@ export function buildBlock(scene, { seed = 1907, quality = 'high' } = {}) {
   };
   const simpleHouse = (x, z, ry, w, d, wallH, rise, sm, roofRise = rise) => {
     B.add(sm, boxAt(w, wallH, d, x, wallH / 2, z, ry), 2.2);
-    B.add(farRoof, place(gable(w + 0.6, d + 0.6, roofRise), { x, y: wallH, z, ry }), 1.4);
+    B.add(farRoof, shingleUV(place(openGable(w + 0.6, roofRise, d + 0.6), { x, y: wallH, z, ry })));
+    for (const sz of [-1, 1]) {
+      const gs = gableSiding({ axis: 'z', at: sz * ((d + 0.6) / 2 - 0.3 + 0.006), span: w, y0: wallH, h: roofRise * (d / 2) / (d / 2 + 0.3), flip: sz < 0 });
+      B.add(sm, place(gs, { x, y: 0, z, ry }));
+      const go = gableSiding({ axis: 'z', at: sz * ((d + 0.6) / 2 - 0.012), span: w + 0.6, y0: wallH, h: roofRise, flip: sz < 0 });
+      B.add(sm, place(go, { x, y: 0, z, ry }));
+    }
   };
   for (const s of [-1, 1]) {
     // garages behind lots, doors facing the lane
@@ -648,8 +679,17 @@ export function buildBlock(scene, { seed = 1907, quality = 'high' } = {}) {
       const gx = s * (L.laneX - L.laneHalf - 0.4 - gd / 2), gz = z + rngFar.range(-1.5, 1.5);
       const sm = rngFar.pick(farSidings);
       B.add(sm, boxAt(gd, gh, gw, gx, gh / 2, gz), 2.2);
-      const roofG = gable(gw + 0.5, gd + 0.5, rngFar.range(0.8, 1.2)); roofG.rotateY(Math.PI / 2);
-      B.add(farRoof, place(roofG, { x: gx, y: gh, z: gz }), 1.4);
+      const grise = rngFar.range(0.8, 1.2);
+      const roofG = openGable(gw + 0.5, grise, gd + 0.5); roofG.rotateY(Math.PI / 2);
+      B.add(farRoof, shingleUV(place(roofG, { x: gx, y: gh, z: gz })));
+      for (const sx of [-1, 1]) {
+        const gs = gableSiding({ axis: 'x', at: sx * (gd / 2 + 0.006), span: gw, y0: gh, h: grise * (gw / 2) / (gw / 2 + 0.25), flip: sx > 0 });
+        gs.translate(gx, 0, gz);
+        B.add(sm, gs);
+        const go = gableSiding({ axis: 'x', at: sx * ((gd + 0.5) / 2 - 0.012), span: gw + 0.5, y0: gh, h: grise, flip: sx > 0 });
+        go.translate(gx, 0, gz);
+        B.add(sm, go);
+      }
       B.add(garageDoor, boxAt(0.05, 2.0, 2.6, s * (L.laneX - L.laneHalf - 0.37), 1.0, gz + rngFar.range(-1, 1)));
       colliders.push({ type: 'box', kind: 'garage', x: gx, z: gz, hw: gd / 2, hd: gw / 2 });
       occluders.push({ x: gx, z: gz, hw: gd / 2, hd: gw / 2, h: gh + 1.2 });
