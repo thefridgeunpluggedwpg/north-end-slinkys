@@ -8,6 +8,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { makeRng } from './rng.js';
 import { LAYOUT } from './block.js';
 import { openGable, gableSiding, shingleUV, applyRoofUVShader, SIDING_TILE } from './roofs.js';
+import { buildZones, makePlacer, buildCartMeshes } from './placement.js';
 import { asphaltTextures, concreteTexture, grassTexture, sidingTexture, shingleTexture, foundationTexture, leafTexture, barkTexture } from './textures.js';
 
 const L = LAYOUT;
@@ -508,6 +509,7 @@ matPicketStrip.onBeforeCompile = (shader) => {
   }
 
   // ---------- back-lane garages ----------
+  const garagesByLot = new Map();
   for (const lot of lots) {
     if (!rng.chance(0.7)) continue;
     const { toWorld } = lotFrame(lot);
@@ -535,11 +537,7 @@ matPicketStrip.onBeforeCompile = (shader) => {
       colliders.push({ type: 'box', kind: 'garage', x, z, hw: gw / 2, hd: gd / 2 });
       occluders.push({ x, z, hw: gw / 2, hd: gd / 2, h: gh + 1 });
     }
-    if (rng.chance(0.6)) {
-      const [bx, bz] = toWorld(la + gw / 2 + 0.8, dist + gd / 2 - 0.6);
-      I.add('bin', mat4(bx, 0.52, bz, rng.range(-0.3, 0.3), 0.7, 1.05, 0.6), col(rng.chance(0.5) ? '#2d4a33' : '#28405e'));
-      colliders.push({ type: 'circle', kind: 'bin', x: bx, z: bz, r: 0.45 });
-    }
+    garagesByLot.set(lot, { la, gw, gd, dist });
   }
 
   // ---------- boulevard trees (same build as the hero street, with the fuller raised canopies) ----------
@@ -765,6 +763,40 @@ matPicketStrip.onBeforeCompile = (shader) => {
     gmesh.name = 'gable-siding'; gmesh.castShadow = false; gmesh.receiveShadow = true;
     group.add(gmesh);
   }
+  // ---------- residential carts: dark garbage + blue recycling, stored in the back yard by the lane ----------
+  // City rule: with a back lane, carts go out at the edge of the back lane, an arm's length (1 m) apart and
+  // from structures. Stored carts sit on the property just off the lane, never on the lane, sidewalk or in
+  // front of a garage door. Candidates are tried in order and the first rule-clean pair wins.
+  const placer = makePlacer({ colliders, zones: buildZones(L), mansion: typeof SITE_BOUNDS !== 'undefined' ? SITE_BOUNDS : null });
+  let lotsWithCarts = 0;
+  for (const lot of lots) {
+    const { ry, toWorld } = lotFrame(lot);
+    const g = garagesByLot.get(lot);
+    const laneEdge = L.laneX - L.laneHalf;           // 34.4 m from the street centre line
+    const cands = [];
+    const addPairSpot = (la, dist) => {
+      const [x, z] = toWorld(la, dist);
+      // pair spaced along the lane; cart front (+z local) faces the lane
+      const [x2, z2] = toWorld(la + 1, dist);
+      const ax = x2 - x, az = z2 - z, al = Math.hypot(ax, az) || 1;
+      const faceRy = lot.axis === 'z' ? (lot.side > 0 ? Math.PI / 2 : -Math.PI / 2) : (lot.side > 0 ? 0 : Math.PI);
+      cands.push({ x, z, ry: faceRy, ax: ax / al, az: az / al });
+    };
+    const backDist = laneEdge - 1.35;                 // cart centre, ~0.95 m off the lane edge
+    if (g) {
+      // beside the garage, on either side, clear of the garage door apron
+      for (const s of [1, -1]) addPairSpot(g.la + s * (g.gw / 2 + 1.0 + 0.85), backDist);
+      for (const s of [1, -1]) addPairSpot(g.la + s * (g.gw / 2 + 1.0 + 0.85), backDist - 1.2);
+      // otherwise in the back yard between house and garage
+      for (const s of [1, -1]) addPairSpot(s * 4.6, g.dist - g.gd / 2 - 1.6);
+    } else {
+      for (const la of [4.8, -4.8, 3.2, -3.2]) addPairSpot(la, backDist);
+      for (const la of [0, 2, -2]) addPairSpot(la, backDist - 1.5);
+    }
+    if (placer.placeCartPair(cands)) lotsWithCarts++;
+  }
+  group.add(buildCartMeshes(placer.placed.filter(p => p.type.startsWith('cart')), { castShadow: !low }));
+
   const stats = I.build(group);
   // Instanced roofs do not scale their UVs, and the shader hook is overwritten later.
   // Expand each roof instance into world space and bake slope UVs (u along eave, v up slope).

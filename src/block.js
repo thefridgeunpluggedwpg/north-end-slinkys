@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { makeRng } from './rng.js';
 import { openGable, shingleUV, gableSiding, applyRoofUVShader } from './roofs.js';
+import { buildZones, makePlacer, buildCartMeshes } from './placement.js';
 import { asphaltTextures, concreteTexture, grassTexture, sidingTexture, shingleTexture, foundationTexture, leafTexture, barkTexture, radialSprite } from './textures.js';
 
 export const LAYOUT = {
@@ -104,6 +105,7 @@ function hipRoof(w, d, h, overhang = 0) {
 // ---------- materials ----------
 function std(opts) { return new THREE.MeshStandardMaterial(opts); }
 
+export const blockCarts = [];
 export function buildBlock(scene, { seed = 1907, quality = 'high' } = {}) {
   const L = LAYOUT;
   const low = quality === 'low';
@@ -627,13 +629,10 @@ export function buildBlock(scene, { seed = 1907, quality = 'high' } = {}) {
 
   // ---------- street clutter ----------
   const rngClutter = makeRng(seed + 17);
+  const heroCartLots = [];
   for (const h of houses) {
     const s = h.side;
-    if (rngClutter.chance(0.7)) {
-      const bx = s * (L.laneX - L.laneHalf - 1.0), bz = h.z + rngClutter.range(-3, 3);
-      B.add(rngClutter.chance(0.5) ? matBin : matBinBlue, boxAt(0.7, 1.05, 0.6, bx, 0.52, bz, rngClutter.range(-0.3, 0.3)));
-      colliders.push({ type: 'circle', kind: 'bin', x: bx, z: bz, r: 0.45 });
-    }
+    heroCartLots.push({ s, z: h.z });
   }
   // hydrant, mailbox-like boxes avoided (no text), a bench? keep simple: hydrants
   for (const [x, z] of [[-(L.roadHalf + 1.0), -22], [L.roadHalf + 1.0, 30]]) {
@@ -710,6 +709,21 @@ export function buildBlock(scene, { seed = 1907, quality = 'high' } = {}) {
   }
 
   B.build(group);
+
+  // residential carts for the hero street lots (garages here are built later in the same back yards,
+  // so carts go to the back corner of the yard nearest a side fence, off the lane)
+  {
+    const placer = makePlacer({ colliders, zones: buildZones(L) });
+    for (const { s, z } of heroCartLots) {
+      const cands = [];
+      const backX = s * (L.laneX - L.laneHalf - 1.35);
+      for (const dz of [5.0, -5.0, 4.2, -4.2]) cands.push({ x: backX, z: z + dz, ry: s > 0 ? Math.PI / 2 : -Math.PI / 2, ax: 0, az: 1 });
+      for (const dz of [5.0, -5.0]) cands.push({ x: s * (L.laneX - L.laneHalf - 2.6), z: z + dz, ry: s > 0 ? Math.PI / 2 : -Math.PI / 2, ax: 0, az: 1 });
+      placer.placeCartPair(cands);
+    }
+    group.add(buildCartMeshes(placer.placed.filter(p => p.type.startsWith('cart')), { castShadow: !low }));
+    blockCarts.push(...placer.placed);
+  }
 
   // ---------- parked cars along both kerbs ----------
   return { group, colliders, occluders, houses, treeSpots, materials: { matAsphalt } };

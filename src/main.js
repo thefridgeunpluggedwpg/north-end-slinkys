@@ -507,6 +507,7 @@ Promise.all([assetLoader.loadAsync('./assets/game.glb'),extras]).then(([gltf,[zo
  props=createProps({gltf:propsGltf,scene,colliders,walk,estate:mansion,
   transform:(x,z)=>{T.updateMatrixWorld(true);return T.localToWorld(new THREE.Vector3(x,0,z));}});
  for(const c of props.colliderList()){colliders.push(c);walk.addCollider(c);}
+ for(const d of props.dumpsters)walk.addCollider({type:'circle',kind:'dumpster',x:d.x,z:d.z,r:0.95,h:1.3});
  props.reset();shadowDirty=true;
  skyFx.applyFog(scene);
  mansion.ready.then(()=>skyFx.applyFog(mansion.group));

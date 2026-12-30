@@ -1,4 +1,7 @@
 import * as THREE from 'three';
+import { LAYOUT } from './block.js';
+import { buildZones, makePlacer, buildDumpsterMeshes } from './placement.js';
+import { SITE_BOUNDS } from './mansion-site.js';
 
 // Shared street furniture and respawning ammo/health pickups.
 export function createProps({gltf,scene,colliders,walk,estate,transform}){
@@ -55,20 +58,42 @@ export function createProps({gltf,scene,colliders,walk,estate,transform}){
   Trash:{h:.62,r:.3},
   Dumpster:{h:1.3,r:.95}
  };
+ // Street furniture goes on the grass boulevard between kerb and sidewalk, never on the sidewalk
+ // walking path (was x = +/-6.8..7.0, inside the 6.1..7.7 sidewalk band).
+ const BOULEVARD = (LAYOUT.roadHalf + LAYOUT.walkOut0) / 2; // ~5.2 m from the street centre line
  const street=[
-  ['Bench',6.9,-91,Math.PI/2],['Trash',7.0,-93.2,0],
-  ['Hydrant',6.8,-105,0],
-  ['Bench',6.9,-119,Math.PI/2],['Trash',7.0,-121.1,.4],
-  ['Dumpster',-6.9,-146,Math.PI/2],
-  ['Hydrant',-6.8,-84,0],
-  ['Dumpster',6.9,-132,-Math.PI/2],
-  ['Trash',-6.8,-85.5,2]
+  ['Bench',BOULEVARD,-91,Math.PI/2],['Trash',BOULEVARD,-93.2,0],
+  ['Hydrant',BOULEVARD,-105,0],
+  ['Bench',BOULEVARD,-119,Math.PI/2],['Trash',BOULEVARD,-121.1,.4],
+  ['Hydrant',-BOULEVARD,-84,0],
+  ['Trash',-BOULEVARD,-85.5,2]
  ];
  const placed=[];
- for(const [name,x,z,ry] of street){
-  const candidates=[[x,z],[x,z+2],[x,z-2],[x+Math.sign(x)*.6,z]];
+ for(const [name,ax,z,ry] of street){
+  const x = ax;
+  const candidates=[[x,z],[x,z+2],[x,z-2],[x,z+4],[x,z-4]];
   const spot=candidates.find(([a,b])=>!walk.blocked(a,b,specs[name].r+.1));
   if(spot)placed.push({name,x:spot[0],z:spot[1],ry});
+ }
+ // Industrial dumpsters: moved off the sidewalk to back-lane service spots on private ground beside
+ // the lane (never on the lane itself, clear of garage doors), chosen by the placement rules.
+ const dumpsters=[];
+ {
+  const L = LAYOUT;
+  const placer = makePlacer({ colliders, zones: buildZones(L), mansion: SITE_BOUNDS });
+  const laneEdge = L.laneX - L.laneHalf;
+  for (const [lane, side, z] of [[L.laneX, -1, -132], [-L.laneX, 1, -146], [L.laneX, -1, -120], [-L.laneX, 1, -160], [L.laneX, 1, -150]]) {
+   if (dumpsters.length >= 2) break;
+   const cands = [];
+   for (const dz of [0, 3, -3, 6, -6, 9, -9, 12, -12]) {
+    const x = lane + side * (laneEdge + 1.4);
+    // lane sides: side -1 means the west side of that lane (toward the houses west of it)
+    cands.push({ x: lane + side * (L.laneHalf + 1.4), z: z + dz, ry: side > 0 ? -Math.PI / 2 : Math.PI / 2 });
+   }
+   const d = placer.placeDumpster(cands);
+   if (d) dumpsters.push(d);
+  }
+  scene.add(buildDumpsterMeshes(dumpsters));
  }
  for(const name of Object.keys(specs)){
   const list=placed.filter(p=>p.name===name);
@@ -147,6 +172,7 @@ export function createProps({gltf,scene,colliders,walk,estate,transform}){
 
  return {group,pickups,placed,render,
   colliderList(){return placed.map(p=>({type:'circle',kind:'street-prop',x:p.x,z:p.z,r:specs[p.name].r,h:specs[p.name].h}));},
+  dumpsters,
   reset(){for(const p of pickups){p.active=true;p.timer=0;}render(0);},
   update(dt,player,weapons){
    let collected=null;
