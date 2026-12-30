@@ -14,7 +14,7 @@ export function createControlsGuide({isTouch,getMode,pause,onOpen}){
   ArrowUp:['move','Forward'],ArrowLeft:['move','Left'],ArrowDown:['move','Back'],ArrowRight:['move','Right'],
   ShiftLeft:['move','Sprint'],ShiftRight:['move','Sprint'],Space:['move','Jump'],
   Digit1:['combat','Pistol'],Digit2:['combat','SMG'],Digit3:['combat','Shotgun'],Digit4:['combat','Rifle'],
-  KeyQ:['combat','Next gun'],KeyR:['combat','Reload'],
+  KeyQ:['combat','Swap weapon'],KeyR:['combat','Reload'],
   Escape:['menu','Pause'],KeyP:['menu','Pause'],KeyF:['menu','Full screen'],
   Enter:['menu','Play again*'],KeyH:['menu','This guide']
  };
@@ -38,6 +38,8 @@ export function createControlsGuide({isTouch,getMode,pause,onOpen}){
   if(b){
    if(code==='Space'){
     text='<text class="cg-letter" x="'+cx+'" y="'+(y+h/2+5)+'">SPACE <tspan class="cg-space-action">— JUMP</tspan></text>';
+   }else if(code==='KeyQ'){
+    text='<text class="cg-letter" x="'+cx+'" y="'+(y+26)+'" style="font-size:24px">Q</text><text class="cg-action" x="'+cx+'" y="'+(y+43)+'" style="font-size:12px">Swap</text><text class="cg-action" x="'+cx+'" y="'+(y+57)+'" style="font-size:12px">weapon</text>';
    }else{
     const line=action==='This guide'?'Guide':action;
     const max=w-12;
@@ -80,7 +82,7 @@ export function createControlsGuide({isTouch,getMode,pause,onOpen}){
  '<path d="M96 24 C46 25 30 46 30 80 V98 H96 Z" fill="#ffdf67" stroke="'+INK+'" stroke-width="3.2" stroke-linejoin="round" data-mouse="left" data-action="Fire"/>'+
  '<path d="M96 24 C146 25 162 46 162 80 V98 H96 Z" fill="#ffdf67" stroke="'+INK+'" stroke-width="3.2" stroke-linejoin="round" data-mouse="right" data-action="Aim"/>'+
  '<path d="M30 98 H162 V132 C162 168 133 180 96 180 C58 180 30 167 30 132 Z" fill="'+CREAM+'" stroke="'+INK+'" stroke-width="3.2" stroke-linejoin="round"/>'+
- '<rect x="86" y="33" width="20" height="38" rx="10" fill="#ffdf67" stroke="'+INK+'" stroke-width="3.5" data-mouse="wheel" data-action="Change gun"/>'+
+ '<rect x="86" y="33" width="20" height="38" rx="10" fill="#ffdf67" stroke="'+INK+'" stroke-width="3.5" data-mouse="wheel" data-action="Swap weapon"/>'+
  '<path d="M91 44 H101 M91 51 H101 M91 58 H101" stroke="'+INK+'" stroke-width="2.2" stroke-linecap="round"/>'+
  '<text class="cg-mouse-btn" x="59" y="85">FIRE</text><text class="cg-mouse-btn" x="133" y="85">AIM</text>'+
  '<text class="cg-mouse-label" x="96" y="137">LOOK</text>'+
@@ -107,9 +109,9 @@ export function createControlsGuide({isTouch,getMode,pause,onOpen}){
  '<div class="cg-head-actions"><button type="button" id="cg-fs">Full screen</button><button type="button" id="cg-close" aria-label="Close controls">Close <span aria-hidden="true">×</span></button></div></header>'+
  svg+
  '<div class="cg-lower">'+
- '<div class="cg-mouse-area">'+mouse+'<div class="cg-mouse-list"><h3>Mouse</h3><p><b>Left click</b> Fire</p><p><b>Right click</b> Aim</p><p><b>Wheel</b> Change gun</p><p><b>Move mouse</b> Look around</p></div></div>'+
+ '<div class="cg-mouse-area">'+mouse+'<div class="cg-mouse-list"><h3>Mouse</h3><p><b>Left click</b> Fire</p><p><b>Right click</b> Aim</p><p><b>Wheel</b> Swap weapon</p><p><b>Move mouse</b> Look around</p></div></div>'+
  '<div class="cg-arrow-area">'+arrows+'<p>Arrow keys<br>also move</p></div>'+
- '<div class="cg-notes"><p><b>Sprint:</b> hold either Shift while moving forward. You can’t sprint while aiming.</p><p><b>Pause:</b> Esc or P pauses. Press either again to resume.</p><p><b>* Play again:</b> after losing, press Enter or R.</p><p><b>Sound:</b> use the Sound button on the menu.</p></div>'+
+ '<div class="cg-notes"><p><b>Swap weapon:</b> Q or the mouse wheel cycles guns. Keys 1–4 pick a gun. The ammo counter shows your current weapon.</p><p><b>Sprint:</b> hold either Shift while moving forward. You can’t sprint while aiming.</p><p><b>Pause:</b> Esc or P pauses. Press either again to resume.</p><p><b>* Play again:</b> after losing, press Enter or R.</p><p><b>Sound:</b> use the Sound button on the menu.</p></div>'+
  '</div><footer class="cg-foot" id="cg-status" aria-live="polite"></footer></section>';
  document.body.append(root);
 

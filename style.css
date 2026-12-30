@@ -284,3 +284,11 @@ body:has(#controls-guide:not([hidden])) #fs-note{z-index:11}
  #wavebox small{display:inline;align-self:center}
 }
 @media(prefers-reduced-motion:reduce){.enemy-marker .em-arrow{animation:none}}
+
+body.touch #touch #swap{width:94px;height:70px;border-radius:8px}
+body.touch #touch #swap .tc-content{justify-content:center;gap:2px}
+body.touch #touch #swap .swap-action{display:flex;align-items:center;justify-content:center;gap:3px}
+body.touch #touch #swap .swap-icon{width:20px;height:20px}
+body.touch #touch #swap .tc-label{font-size:14px;line-height:.9;text-align:left;margin:0}
+body.touch #touch #swap .swap-current{display:flex;align-items:center;justify-content:center;gap:3px;width:74px;border-top:1px solid rgba(255,248,223,.45);padding-top:2px;font:400 11px/1 Bangers,Impact,sans-serif;text-transform:uppercase;white-space:nowrap}
+body.touch #touch #swap .gun{width:22px;height:12px}
