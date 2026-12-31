@@ -429,7 +429,7 @@ function beginLook(e){
 function moveLook(e){
  const p=lookIds.get(e.pointerId);if(!p)return;
  const dx=e.clientX-p.x,dy=e.clientY-p.y;
- if(dx||dy)look(dx,dy,.005*touchLookScale());
+ if(dx||dy)look(dx,dy,.0055*touchLookScale());
  p.x=e.clientX;p.y=e.clientY;
 }
 for(const el of [$('look'),$('fire')]){
