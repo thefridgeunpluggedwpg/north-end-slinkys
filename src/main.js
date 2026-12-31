@@ -10,6 +10,7 @@ import { createAudio } from './audio.js';
 import { createZombies } from './zombies.js';
 import { createEnemies } from './enemies.js';
 import { createEnemyMarkers } from './enemy-markers.js';
+import { createThreatIndicators } from './threat-indicators.js';
 import { createPlayer,syncPlayerCamera,movePlayer } from './player.js';
 import { createProps } from './props.js';
 import { floors, mansion, skyFx, boundary } from './world.js';
@@ -145,6 +146,7 @@ const enemySystem=createEnemies({enemies,player,game,walk,mansion,camera,setCame
  hasZombies:()=>!!zombies,onHurt:()=>{damageFlash=1;}});
 const spawn=enemySystem.spawn,enemyHit=enemySystem.enemyHit,updateEnemies=enemySystem.update;
 const enemyMarkers=createEnemyMarkers({enemies,player,game,camera});
+const threatIndicators=createThreatIndicators({enemies,player,game,camera});
 function clearInput(){
  keys.clear();input.fire=false;input.aim=false;input.tap=false;input.mx=0;input.my=0;input.jump=false;
  stickId=null;lookIds.clear();fireIds.clear();
@@ -191,12 +193,12 @@ function start(fresh=false){
 }
 function pause(){
  if(game.mode!=='playing')return;
- game.mode='paused';sfx.pause();enemyMarkers.update(0,true);clearInput();overlay('paused');
+ game.mode='paused';sfx.pause();enemyMarkers.update(0,true);threatIndicators.update(true);clearInput();overlay('paused');
  if(document.pointerLockElement)document.exitPointerLock();
 }
 function die(){
  if(game.mode!=='playing')return;
- player.health=0;game.mode='dead';enemyMarkers.update(0,true);clearInput();reloadAudio=null;pumpAudio=null;sfx.stopWhere(v=>['reload','pump'].includes(v.group));sound('death');overlay('dead');
+ player.health=0;game.mode='dead';enemyMarkers.update(0,true);threatIndicators.update(true);clearInput();reloadAudio=null;pumpAudio=null;sfx.stopWhere(v=>['reload','pump'].includes(v.group));sound('death');overlay('dead');
  if(document.pointerLockElement)document.exitPointerLock();
 }
 function banner(text,time=1.8){$('banner').textContent=text;bannerTime=time;$('banner').hidden=false;}
@@ -537,6 +539,7 @@ function hud(){
  set('wave',String(Math.max(1,game.wave)));set('score',String(game.score));
  const left=enemySystem.left();
  set('left',String(left));
+ threatIndicators.update(!!controlsGuide?.isOpen());
  enemyMarkers.update(left,!!controlsGuide?.isOpen());
  $('health-fill').style.transform='scaleX('+Math.max(0,player.health/100)+')';
  $('damage').style.opacity=String(damageFlash*.65);
@@ -625,7 +628,7 @@ Promise.all([assetLoader.loadAsync('./assets/game.glb'),extras]).then(([gltf,[zo
  weapons.update(0);render(0);
  sfx.preload();
  window.slinkyGame={game,player,sfx,enemies,weapons,walk,start,pause,update,render,spawn,shoot,die,swap,reload,input,keys,
-  scene,camera,renderer,colliders,zombies,props,get renders(){return renders;},
+  scene,camera,renderer,colliders,zombies,props,threatIndicators,get renders(){return renders;},
   step(dt=1/60,n=1,draw=true){for(let i=0;i<n;i++){update(dt);}if(draw)render(dt);else{/* keep effects current */}hud();},
   get lastShot(){return lastShot;}};
  renderer.setAnimationLoop(t=>{if(!window.__manual)frame(t);});

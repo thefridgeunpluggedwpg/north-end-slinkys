@@ -1,5 +1,5 @@
 // North End Slinkys offline cache. Network-first keeps published updates current; cache serves offline play.
-const VERSION = '0.1.11';
+const VERSION = '0.1.12';
 const CACHE = 'north-end-slinkys-v' + VERSION;
 const ASSETS = [
   "./",
@@ -73,6 +73,7 @@ const ASSETS = [
   "./src/culling.js",
   "./src/enemies.js",
   "./src/enemy-markers.js",
+  "./src/threat-indicators.js",
   "./src/estate-forest.js",
   "./src/controls-guide.js",
   "./src/fullscreen.js",

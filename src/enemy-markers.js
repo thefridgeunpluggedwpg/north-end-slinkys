@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-// Comic direction markers for the last few enemies in a wave.
+// Comic labels over the last few visible enemies in a wave.
 export function createEnemyMarkers({enemies,player,game,camera}){
  const layer=document.createElement('div');
  layer.id='enemy-markers';layer.hidden=true;layer.setAttribute('aria-hidden','true');
@@ -40,6 +40,10 @@ export function createEnemyMarkers({enemies,player,game,camera}){
    v.set(e.x,e.y+2.55,e.z).project(camera);
    let x=(v.x*.5+.5)*w,y=(-v.y*.5+.5)*h;
    const onScreen=!behind&&x>=leftEdge&&x<=rightEdge&&y>=top&&y<=bottom;
+   // The threat chevrons handle immediate off-screen enemies. Don't point to
+   // distant off-screen stragglers or duplicate a nearby threat indicator.
+   n.el.hidden=!onScreen;
+   if(!onScreen)return;
    let angle=180;
    if(!onScreen){
     const forward=dx*-Math.sin(player.yaw)+dz*-Math.cos(player.yaw);
